@@ -427,3 +427,17 @@ export function mapBearing(from: { x: number; y: number }, to: { x: number; y: n
   const deg = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI
   return (deg + 360) % 360
 }
+
+/** How many marker-coloured pixels lie within `radius` screen pixels of a point */
+export function markerPixelsNear(shot: GrayShot, x: number, y: number, radius: number): number {
+  const cx = x / shot.scale
+  const cy = y / shot.scale
+  const r = radius / shot.scale
+  let n = 0
+  for (let py = Math.max(0, Math.floor(cy - r)); py <= Math.min(shot.height - 1, Math.ceil(cy + r)); py++) {
+    for (let px = Math.max(0, Math.floor(cx - r)); px <= Math.min(shot.width - 1, Math.ceil(cx + r)); px++) {
+      if ((px - cx) ** 2 + (py - cy) ** 2 <= r * r && shot.marker[py * shot.width + px]) n++
+    }
+  }
+  return n
+}

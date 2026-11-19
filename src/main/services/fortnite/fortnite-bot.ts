@@ -18,7 +18,7 @@ import { fortniteInput } from './fortnite-input'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplate, findMarker, findMover, mapBearing, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplate, findMarker, findMover, mapBearing, markerPixelsNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -53,11 +53,13 @@ class FortniteBot {
   private recordBusy = false
   /** Compass bearing from where she jumped to the place, read off the map */
   private jumpBearing: number | null = null
+  /** The marker really went on the map this match (checked on screen) */
+  private markerPlaced = false
 
   constructor() {
     fortniteInput.onAbort(() => {
       if (this.phase === 'idle') return
-      console.log('[Fortnite] F8: stopping')
+      this.log('F8: stopping')
       this.stop()
       this.speak(this.es ? '[happy] F8. Suelto todo, es tuyo.' : "[happy] F8. Letting go, it's yours.")
     })
@@ -251,7 +253,7 @@ class FortniteBot {
       if (play && Date.now() - clickedAt > 20000) {
         await fortniteInput.click(play.x + play.w / 2, play.y + play.h / 2)
         clickedAt = Date.now()
-        console.log('[Fortnite] Clicked Play')
+        this.log('Clicked Play')
       }
       // Eliminated / end screen left over from before
       const back = findWords(lines, this.config.words.eliminated)
@@ -277,6 +279,10 @@ class FortniteBot {
     await this.wait(1300)
     await this.zoomOutMap()
     const target = await this.markOnOpenMap(route)
+    this.markerPlaced = !!target?.placed
+    if (target && !target.placed) {
+      this.speak(this.es ? '[curious] Encontré el lugar pero no pude poner el marcador. Voy igual, guiándome por el mapa y la brújula.' : "[curious] Found the place but couldn't drop the marker. Going anyway, by map and compass.")
+    }
     if (!target) this.speak(this.es ? `[curious] No encontré "${route.poi}" en el mapa. Salto igual y hago el recorrido donde caiga.` : `[curious] I couldn't find "${route.poi}" on the map. Jumping anyway.`)
     const { w } = screenSize()
     const track: { x: number; y: number; d: number; ms: number }[] = []
@@ -316,15 +322,15 @@ class FortniteBot {
         if (track.length >= 3 && (rising >= 2 || d < w * 0.03)) break
       }
       if (last) this.jumpBearing = mapBearing(last, target)
-      console.log('[Fortnite] Bus track:', track.slice(-6), 'jump bearing', this.jumpBearing)
-      if (track.length < 3 && lastShot) this.saveDebug('bus-track', lastShot.jpeg, { target, track })
+      this.log('Bus track:', track.slice(-6), 'jump bearing', this.jumpBearing, 'marker placed', this.markerPlaced)
+      if (lastShot) this.saveDebug('bus-track', lastShot.jpeg, { target, track, jumpBearing: this.jumpBearing, markerPlaced: this.markerPlaced })
     }
     await this.tap(this.config.keys.map)
     await this.wait(300)
     await this.tap(this.config.keys.jump)
     await this.wait(400)
     await this.tap(this.config.keys.jump)
-    console.log('[Fortnite] Jumped')
+    this.log('Jumped')
   }
 
   /**
@@ -338,7 +344,7 @@ class FortniteBot {
   }
 
   /** With the map open: finds the route's place and drops the marker there. The point, or null */
-  private async markOnOpenMap(route: FortniteRoute): Promise<{ x: number; y: number } | null> {
+  private async markOnOpenMap(route: FortniteRoute): Promise<{ x: number; y: number; placed: boolean } | null> {
     const template = route.recording ? loadRecordedRoute(route.recording)?.mapTemplate || null : null
     if (!template && !route.poi.trim()) return null
     let spot: { x: number; y: number } | null = null
@@ -346,7 +352,7 @@ class FortniteBot {
     if (template) {
       const shot = await grabGray(this.config.markerColor, template.shotWidth)
       const found = shot ? findMapTemplate(shot, template) : null
-      console.log('[Fortnite] Map picture match:', found)
+      this.log('Map picture match:', found)
       if (found && found.score >= 0.55) spot = found
       else if (shot) this.saveDebug('map-bus', shot.jpeg, { found })
     }
@@ -356,12 +362,58 @@ class FortniteBot {
       const label = await this.findPlaceName(route.poi)
       if (label) spot = { x: label.x + label.w / 2 + (route.poiOffset?.x || 0) * h, y: label.y + label.h / 2 + (route.poiOffset?.y || 0) * h }
     }
-    if (spot) {
+    if (!spot) return null
+    return { ...spot, placed: await this.placeMarker(spot) }
+  }
+
+  /**
+   * Drops the marker at a point of the open map and checks on screen that it's there. If not: a nudge
+   * of the pointer (so the game takes its new place) and a longer press, then the other button.
+   */
+  private async placeMarker(spot: { x: number; y: number }): Promise<boolean> {
+    const { w } = screenSize()
+    const other = this.config.mapMarkerButton === 'right' ? 'left' : 'right'
+    const tries: { button: 'left' | 'right'; nudge: boolean; hold: number }[] = [
+      { button: this.config.mapMarkerButton, nudge: false, hold: 70 },
+      { button: this.config.mapMarkerButton, nudge: true, hold: 220 },
+      { button: other, nudge: true, hold: 220 }
+    ]
+    for (const [i, t] of tries.entries()) {
       await this.ensureFocus()
-      await fortniteInput.click(spot.x, spot.y, this.config.mapMarkerButton)
-      await this.wait(500)
+      if (t.nudge) {
+        await fortniteInput.click(spot.x, spot.y, t.button) // puts the pointer there (and clicks once)
+        await fortniteInput.move(4, 0, 2)
+        await sleep(80)
+        await fortniteInput.move(-4, 0, 2)
+        await sleep(120)
+        await fortniteInput.button(t.button, true)
+        await sleep(t.hold)
+        await fortniteInput.button(t.button, false)
+      } else {
+        await fortniteInput.click(spot.x, spot.y, t.button)
+      }
+      await this.wait(700)
+      const shot = await grabGray(this.config.markerColor)
+      const near = shot ? markerPixelsNear(shot, spot.x, spot.y, w * 0.025) : 0
+      this.log('Marker try', i + 1, t, 'marker pixels near the spot:', near)
+      if (near >= 6) {
+        if (t.button !== this.config.mapMarkerButton) this.log('The marker goes with the', t.button, 'button here')
+        return true
+      }
+      if (i === tries.length - 1 && shot) this.saveDebug('marker-failed', shot.jpeg, { spot, tries })
     }
-    return spot
+    return false
+  }
+
+  /** Logs to the console and to fortnite-debug/fortnite.log, so a match can be looked at afterwards */
+  private log(...parts: unknown[]): void {
+    console.log('[Fortnite]', ...parts)
+    try {
+      const dir = path.join(app.getPath('userData'), 'fortnite-debug')
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+      const text = parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ')
+      fs.appendFileSync(path.join(dir, 'fortnite.log'), `${new Date().toISOString()} ${text}\n`, 'utf8')
+    } catch {}
   }
 
   /** The place's name on the open map, allowing for OCR misreading a letter or two */
@@ -382,7 +434,7 @@ class FortniteBot {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       if (jpeg) fs.writeFileSync(path.join(dir, `${stamp}-${tag}.jpg`), Buffer.from(jpeg, 'base64'))
       fs.writeFileSync(path.join(dir, `${stamp}-${tag}.json`), JSON.stringify(info, null, 2), 'utf8')
-      console.log('[Fortnite] Debug saved in', dir)
+      this.log('Debug saved in', dir)
     } catch {}
   }
 
@@ -409,7 +461,7 @@ class FortniteBot {
     if (shot) this.saveDebug('map-record', shot.jpeg, { marker, template: !!reading.template, poiOffset: reading.poiOffset })
     await fortniteInput.tap(this.config.keys.map)
     await sleep(900)
-    console.log('[Fortnite] Map measured: picture', !!reading.template, 'name offset', reading.poiOffset)
+    this.log('Map measured: picture', !!reading.template, 'name offset', reading.poiOffset)
     return reading
   }
 
@@ -427,7 +479,9 @@ class FortniteBot {
     await this.key(this.config.keys.forward, true)
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
-        const marker = await findMarker(this.config.markerColor, this.lang)
+        // Only a sighting with its metres next to it is the marker: water and sky can share its colour
+        const seen = this.markerPlaced ? await findMarker(this.config.markerColor, this.lang) : null
+        const marker = seen && seen.distance != null ? seen : null
         if (marker) {
           lostSince = 0
           if (marker.distance != null && marker.distance <= this.config.arriveDistance) break
@@ -517,7 +571,7 @@ class FortniteBot {
       }
       if (!seen) {
         await this.turn(-20, 0)
-        console.log('[Fortnite] No chest here this match')
+        this.log('No chest here this match')
         return
       }
     }
@@ -528,7 +582,7 @@ class FortniteBot {
       await fortniteInput.key(this.config.keys.interact, false)
     }
     this.addChests(1)
-    console.log('[Fortnite] Chest opened, session', this.sessionChests)
+    this.log('Chest opened, session', this.sessionChests)
     // Loot pops out: a moment to pick it up, and a look for the goal item
     await this.wait(700)
     await this.checkGoal()
@@ -622,7 +676,9 @@ class FortniteBot {
     let lost = 0
     try {
       while (Date.now() - started < 60_000) {
-        const marker = await findMarker(this.config.markerColor, this.lang)
+        const seen = await findMarker(this.config.markerColor, this.lang)
+        // With its metres next to it, or it's water of the same colour
+        const marker = seen && seen.distance != null ? seen : null
         if (!marker) {
           // Behind her: stop and turn to find it
           if (walking) {
@@ -664,16 +720,17 @@ class FortniteBot {
       await fortniteInput.key(k.forward, false)
       await fortniteInput.key(k.sprint, false)
     }
-    console.log('[Fortnite] At the start of the route, closest', best, 'm')
+    this.log('At the start of the route, closest', best, 'm')
   }
 
   /** The recorded route: start point, facing, then one piece per chest */
   private async replay(route: RecordedRoute): Promise<void> {
-    await this.walkToAnchor()
+    if (this.markerPlaced) await this.walkToAnchor()
+    else this.log('No marker this match: running the route from where she landed')
     this.phase = 'route'
     await this.levelCamera()
     if (!(await this.faceHeading(route.anchorHeading)) && route.anchorHeading != null) {
-      console.warn('[Fortnite] Compass not readable; starting the route facing wherever she is')
+      this.log('Compass not readable; starting the route facing wherever she is')
     }
     for (const segment of route.segments) {
       this.check()
@@ -769,7 +826,7 @@ class FortniteBot {
           if (!(await findOnScreen(this.config.words.chest, prompt, this.lang))) return
           const heading = await readHeading(this.config.compassRegion, this.lang)
           marks.push({ t, heading })
-          console.log('[Fortnite] Recorded chest', marks.length, 'at', t, 'ms, heading', heading)
+          this.log('Recorded chest', marks.length, 'at', t, 'ms, heading', heading)
         } finally {
           busy = false
         }
@@ -868,7 +925,7 @@ class FortniteBot {
         if (!(await findOnScreen(this.config.words.chest, prompt, this.lang))) return
         lastCount = Date.now()
         this.addChests(1)
-        console.log('[Fortnite] Counted a chest you opened:', this.sessionChests)
+        this.log('Counted a chest you opened:', this.sessionChests)
       } finally {
         busy = false
       }
