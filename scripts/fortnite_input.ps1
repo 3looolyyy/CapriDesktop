@@ -58,9 +58,10 @@ public static class CapriFortniteInput {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
     [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr hRawInput, uint command, IntPtr data, ref uint size, uint headerSize);
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
 
     const uint INPUT_MOUSE = 0, INPUT_KEYBOARD = 1;
     const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2, KEYEVENTF_SCANCODE = 0x8;
@@ -206,7 +207,9 @@ public static class CapriFortniteInput {
             RAWINPUTDEVICE[] d = new RAWINPUTDEVICE[2];
             d[0].usUsagePage = 1; d[0].usUsage = 2; d[0].dwFlags = 0x100; d[0].hwndTarget = Handle; // mouse, in the background too
             d[1].usUsagePage = 1; d[1].usUsage = 6; d[1].dwFlags = 0x100; d[1].hwndTarget = Handle; // keyboard
-            RegisterRawInputDevices(d, 2, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
+            sinkHandle = Handle;
+            sinkRegistered = RegisterRawInputDevices(d, 2, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
+            if (!sinkRegistered) sinkError = Marshal.GetLastWin32Error();
         }
         protected override void WndProc(ref Message m) {
             if (m.Msg == 0x00FF) OnRaw(m.LParam);
@@ -220,7 +223,15 @@ public static class CapriFortniteInput {
     static readonly StringBuilder rec = new StringBuilder();
     static readonly HashSet<int> recKeysDown = new HashSet<int>();
     static int pdx, pdy;
+    // Diagnostics: raw messages seen, from no device (injected), and the last error
+    public static int rawSeen, rawInjected, rawErrors, rawKeys, rawMouse, rawButtons, polledKeys;
+    public static string rawLastError = "";
     static long lastFlush;
+
+    static IntPtr sinkHandle;
+    static bool sinkRegistered;
+    static int sinkError;
+    public static string SinkInfo() { return "thread=" + (sinkThread != null) + " hwnd=" + sinkHandle + " registered=" + sinkRegistered + " err=" + sinkError; }
 
     static void EnsureSink() {
         if (sinkThread != null) return;
@@ -248,6 +259,11 @@ public static class CapriFortniteInput {
 
     static void OnRaw(IntPtr lParam) {
         if (!recording) return;
+        rawSeen++;
+        try { OnRawInner(lParam); } catch (Exception ex) { rawErrors++; rawLastError = ex.GetType().Name + ": " + ex.Message; }
+    }
+
+    static void OnRawInner(IntPtr lParam) {
         uint hs = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
         uint size = 0;
         GetRawInputData(lParam, 0x10000003, IntPtr.Zero, ref size, hs);
@@ -257,7 +273,9 @@ public static class CapriFortniteInput {
             if (GetRawInputData(lParam, 0x10000003, buf, ref size, hs) != size) return;
             uint type = (uint)Marshal.ReadInt32(buf, 0);
             IntPtr device = Marshal.ReadIntPtr(buf, 8);
-            if (device == IntPtr.Zero) return; // injected (her own playback)
+            // No device: injected, or a real device behind a software layer (G Hub, Synapse, some drivers).
+            // She sends nothing while recording, so it's all the player's
+            if (device == IntPtr.Zero) rawInjected++;
             int off = (int)hs;
             lock (rec) {
                 long t = recClock.ElapsedMilliseconds;
@@ -267,8 +285,10 @@ public static class CapriFortniteInput {
                     short bd = Marshal.ReadInt16(buf, off + 6);
                     int lx = Marshal.ReadInt32(buf, off + 12);
                     int ly = Marshal.ReadInt32(buf, off + 16);
+                    rawMouse++;
                     if ((flags & 1) == 0) { pdx += lx; pdy += ly; }
                     if (bf != 0) {
+                        rawButtons++;
                         FlushMove(t);
                         if ((bf & 0x1) != 0) Add(t, "B,l,1");
                         if ((bf & 0x2) != 0) Add(t, "B,l,0");
@@ -285,6 +305,7 @@ public static class CapriFortniteInput {
                     if (down && recKeysDown.Contains(code)) return; // auto-repeat
                     if (!down && !recKeysDown.Contains(code)) return;
                     if (down) recKeysDown.Add(code); else recKeysDown.Remove(code);
+                    rawKeys++;
                     FlushMove(t);
                     Add(t, "K," + code + "," + (down ? 1 : 0));
                 }
@@ -296,9 +317,80 @@ public static class CapriFortniteInput {
         EnsureSink();
         lock (rec) {
             rec.Length = 0; recKeysDown.Clear(); pdx = 0; pdy = 0; lastFlush = 0;
+            rawSeen = 0; rawInjected = 0; rawErrors = 0; rawKeys = 0; rawMouse = 0; rawButtons = 0; polledKeys = 0; rawLastError = "";
+            polled.Clear();
             recClock.Restart();
             recording = true;
         }
+        StartPolling();
+    }
+
+    // Backup for keys and clicks: the key state read every 5 ms, used only if Raw Input got none
+    struct Polled { public long t; public string ev; }
+    static readonly List<Polled> polled = new List<Polled>();
+    static readonly int[] PollVks = BuildPollVks();
+    static int[] BuildPollVks() {
+        List<int> v = new List<int>();
+        for (int c = 0x41; c <= 0x5A; c++) v.Add(c);           // A-Z
+        for (int c = 0x30; c <= 0x39; c++) v.Add(c);           // 0-9
+        foreach (int c in new int[] { 0x20, 0xA0, 0xA2, 0xA4, 0x09, 0x1B, 0x14, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75 }) v.Add(c); // space, lshift, lctrl, lalt, tab, esc, caps, F1-F6
+        return v.ToArray();
+    }
+
+    static void StartPolling() {
+        Thread t = new Thread(() => {
+            timeBeginPeriod(1);
+            bool[] was = new bool[PollVks.Length];
+            bool wasL = false, wasR = false;
+            while (recording) {
+                long now = recClock.ElapsedMilliseconds;
+                for (int i = 0; i < PollVks.Length; i++) {
+                    bool down = (GetAsyncKeyState(PollVks[i]) & 0x8000) != 0;
+                    if (down == was[i]) continue;
+                    was[i] = down;
+                    int scan = (int)MapVirtualKey((uint)PollVks[i], 0);
+                    if (scan == 0) continue;
+                    lock (polled) { polled.Add(new Polled { t = now, ev = "K," + scan + "," + (down ? 1 : 0) }); polledKeys++; }
+                }
+                bool l = (GetAsyncKeyState(0x01) & 0x8000) != 0, r = (GetAsyncKeyState(0x02) & 0x8000) != 0;
+                if (l != wasL) { wasL = l; lock (polled) polled.Add(new Polled { t = now, ev = "B,l," + (l ? 1 : 0) }); }
+                if (r != wasR) { wasR = r; lock (polled) polled.Add(new Polled { t = now, ev = "B,r," + (r ? 1 : 0) }); }
+                Thread.Sleep(5);
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    // Raw Input events, plus the polled keys/clicks when Raw Input had none of those
+    static string Merge(string raw) {
+        bool needKeys = rawKeys == 0, needButtons = rawButtons == 0;
+        List<Polled> extra = new List<Polled>();
+        lock (polled) {
+            foreach (Polled p in polled) {
+                if (p.ev[0] == 'K' ? needKeys : needButtons) extra.Add(p);
+            }
+        }
+        if (extra.Count == 0) return raw;
+        List<Polled> all = new List<Polled>();
+        foreach (string item in raw.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) {
+            int comma = item.IndexOf(',');
+            all.Add(new Polled { t = long.Parse(item.Substring(0, comma), CultureInfo.InvariantCulture), ev = item.Substring(comma + 1) });
+        }
+        all.AddRange(extra);
+        // Stable sort by time
+        List<Polled> sorted = new List<Polled>();
+        foreach (Polled p in all) {
+            int at = sorted.Count;
+            while (at > 0 && sorted[at - 1].t > p.t) at--;
+            sorted.Insert(at, p);
+        }
+        StringBuilder sb = new StringBuilder();
+        foreach (Polled p in sorted) {
+            if (sb.Length > 0) sb.Append(';');
+            sb.Append(p.t.ToString(CultureInfo.InvariantCulture)).Append(',').Append(p.ev);
+        }
+        return sb.ToString();
     }
 
     public static long RecTime() { return recording ? recClock.ElapsedMilliseconds : -1; }
@@ -311,7 +403,8 @@ public static class CapriFortniteInput {
             foreach (int c in recKeysDown) Add(t, "K," + c + ",0");
             recKeysDown.Clear();
             recording = false;
-            return rec.ToString();
+            Thread.Sleep(20);
+            return Merge(rec.ToString());
         }
     }
 
@@ -423,7 +516,8 @@ while ($true) {
             'recStop'  {
                 # Built by hand: a long recording through ConvertTo-Json is slow
                 $data = [CapriFortniteInput]::RecStop()
-                [CapriFortniteInput]::WriteLine('{"id":' + [int]$req.id + ',"ok":true,"data":"' + $data + '"}')
+                $diag = @{ seen = [CapriFortniteInput]::rawSeen; injected = [CapriFortniteInput]::rawInjected; keys = [CapriFortniteInput]::rawKeys; mouse = [CapriFortniteInput]::rawMouse; buttons = [CapriFortniteInput]::rawButtons; polledKeys = [CapriFortniteInput]::polledKeys; errors = [CapriFortniteInput]::rawErrors; lastError = [CapriFortniteInput]::rawLastError; sink = [CapriFortniteInput]::SinkInfo() } | ConvertTo-Json -Compress
+                [CapriFortniteInput]::WriteLine('{"id":' + [int]$req.id + ',"ok":true,"diag":' + $diag + ',"data":"' + $data + '"}')
                 $answered = $true
             }
             'play'     {

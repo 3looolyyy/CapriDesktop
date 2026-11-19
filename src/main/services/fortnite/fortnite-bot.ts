@@ -737,9 +737,15 @@ class FortniteBot {
       clearInterval(state.timer)
       this.recordingState = null
       this.phase = 'idle'
-      const data = await fortniteInput.recordStop()
+      const stopped = await fortniteInput.recordStop()
+      const data = stopped?.data || ''
+      this.saveDebug('recording', null, { worker: stopped ? 'answered' : 'no answer', length: data.length, diag: stopped?.diag, chests: state.marks, start: data.slice(0, 400) })
       if (!data) {
-        this.speak(this.es ? '[sad] La grabación quedó vacía. Probemos de nuevo.' : "[sad] The recording came out empty. Let's try again.")
+        this.speak(
+          !stopped
+            ? this.es ? '[sad] El programa que graba no me respondió. Probemos de nuevo.' : "[sad] The recorder didn't answer. Let's try again."
+            : this.es ? '[sad] La grabación quedó vacía: no me llegó nada de tu teclado ni tu mouse. Probemos de nuevo.' : "[sad] The recording came out empty: nothing from your keyboard or mouse reached me. Let's try again."
+        )
         return
       }
       // The map couldn't be measured at the start: the marker is still there, try again now

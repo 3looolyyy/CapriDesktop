@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from '../hidden-process'
 import { scriptPath } from '../app-paths'
 
-type Reply = { id?: number; ok?: boolean; fg?: string; held?: boolean; t?: number; data?: string; error?: string; abort?: boolean; hotkey?: string; ready?: boolean }
+type Reply = { id?: number; ok?: boolean; fg?: string; held?: boolean; t?: number; data?: string; diag?: Record<string, unknown>; error?: string; abort?: boolean; hotkey?: string; ready?: boolean }
 
 const REQUEST_TIMEOUT_MS = 6000
 const START_TIMEOUT_MS = 20000
@@ -188,10 +188,11 @@ class FortniteInput {
     return typeof t === 'number' ? t : -1
   }
 
-  /** Ends the recording: the events, "t,K,scan,1;t,M,dx,dy;..." */
-  public async recordStop(): Promise<string | null> {
+  /** Ends the recording: the events ("t,K,scan,1;t,M,dx,dy;...") and what the worker saw, for debugging */
+  public async recordStop(): Promise<{ data: string; diag: Record<string, unknown> } | null> {
     const reply = await this.send({ op: 'recStop' }, 20000)
-    return reply?.ok ? reply.data || '' : null
+    console.log('[FortniteInput] Recording stopped:', reply ? { ok: reply.ok, length: reply.data?.length ?? 0, diag: reply.diag, error: reply.error } : 'no answer')
+    return reply?.ok ? { data: reply.data || '', diag: reply.diag || {} } : null
   }
 
   /** Plays a recording with its timing; only into `processName`'s window. True when it ran to the end */
