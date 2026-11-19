@@ -532,3 +532,31 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
   const avg = (k: 'r' | 'g' | 'b'): number => Math.round(top.reduce((s, p) => s + p[k], 0) / top.length)
   return { r: avg('r'), g: avg('g'), b: avg('b') }
 }
+
+/**
+ * The marker in the world by its distance label ("235 m"), which shows under it whatever its colour
+ * this match. Leaves out the HUD panels (match info on the left, minimap, inventory). The one
+ * closest to the middle of the screen wins.
+ */
+export async function findMarkerText(lang?: string): Promise<MarkerSighting | null> {
+  const { w, h } = screenSize()
+  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.78) }, lang)
+  let best: MarkerSighting | null = null
+  let bestOff = Infinity
+  for (const line of lines || []) {
+    const cx = line.x + line.w / 2
+    const cy = line.y + line.h / 2
+    if (cx < w * 0.24 && cy < h * 0.55) continue // match info panel
+    if (cx > w * 0.78 && cy < h * 0.4) continue // minimap / legend
+    const t = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0')
+    const m = t.match(/^(\d{1,4})m$/)
+    if (!m) continue
+    const off = Math.hypot(cx - w / 2, cy - h / 2)
+    if (off < bestOff) {
+      bestOff = off
+      // The icon sits just above its label
+      best = { x: Math.round(cx), y: Math.round(line.y - line.h), distance: Number(m[1]) }
+    }
+  }
+  return best
+}

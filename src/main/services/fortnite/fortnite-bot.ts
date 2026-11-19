@@ -18,7 +18,7 @@ import { fortniteInput } from './fortnite-input'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMover, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -481,27 +481,48 @@ class FortniteBot {
     const started = Date.now()
     let lostSince = 0
     let lastHeadingFix = 0
+    let lastLog = 0
+    // Landed short: the metres stopped going down for a while
+    let closest = Infinity
+    let closestAt = Date.now()
     // Facing the place first: the direction from where she jumped to it, read off the map
-    if (this.jumpBearing != null) await this.faceHeading(this.jumpBearing)
+    if (this.jumpBearing != null) {
+      const faced = await this.faceHeading(this.jumpBearing)
+      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), faced ? 'ok' : '(compass not readable)')
+    }
     // Head down first: a skydive straight down is the fastest
     await this.turn(0, 35)
     await this.key(this.config.keys.forward, true)
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
-        // Only a sighting with its metres next to it is the marker: water and sky can share its colour
-        const seen = this.markerPlaced ? await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang) : null
-        const marker = seen && seen.distance != null ? seen : null
-        if (marker) {
+        // The marker by its distance label (any colour); by colour only with metres next to it,
+        // since water, sky and clouds can share the colour
+        let marker = this.markerPlaced ? await findMarkerText(this.lang) : null
+        if (!marker && this.markerPlaced) {
+          const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
+          if (seen && seen.distance != null) marker = seen
+        }
+        if (Date.now() - lastLog > 2000) {
+          lastLog = Date.now()
+          this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
+        }
+        if (marker && marker.distance != null) {
           lostSince = 0
-          if (marker.distance != null && marker.distance <= this.config.arriveDistance) break
+          if (marker.distance <= this.config.arriveDistance) break
+          if (marker.distance < closest - 2) {
+            closest = marker.distance
+            closestAt = Date.now()
+          } else if (Date.now() - closestAt > 8000) {
+            this.log('Glide: the metres stopped going down, she has landed', marker.distance, 'm away')
+            break
+          }
           const offX = (marker.x - w / 2) / (w / 2)
           const offY = (marker.y - h * 0.62) / (h / 2)
           // Proportional turn; a degree is countsPerDegree, half the screen is roughly 45 degrees
           await this.turn(offX * 40, offY * 25)
         } else if (this.jumpBearing != null) {
-          // Marker not in sight: keep flying the map's direction, checked on the compass now and then
-          if (!lostSince) lostSince = Date.now()
-          if (Date.now() - lostSince > 25000) break
+          // Marker not in sight: keep flying the map's direction (never gives up on it: only
+          // arriving, landing or the time limit end the flight)
           if (Date.now() - lastHeadingFix > 2500) {
             lastHeadingFix = Date.now()
             await this.faceHeading(this.jumpBearing)
@@ -664,7 +685,10 @@ class FortniteBot {
     for (let i = 0; i < 4; i++) {
       this.check()
       const now = await readHeading(this.config.compassRegion, this.lang)
-      if (now == null) return false
+      if (now == null) {
+        this.log('Compass not readable (wanted', Math.round(target), ')')
+        return false
+      }
       const delta = headingDelta(now, target)
       if (Math.abs(delta) < 2) return true
       await this.turn(delta, 0)
@@ -674,7 +698,7 @@ class FortniteBot {
   }
 
   /** From wherever she landed to the start of the route: walks onto the marker until it reads ~0 m */
-  private async walkToAnchor(): Promise<void> {
+  private async walkToAnchor(): Promise<boolean> {
     this.phase = 'anchor'
     const { w } = screenSize()
     const k = this.config.keys
@@ -685,9 +709,12 @@ class FortniteBot {
     let lost = 0
     try {
       while (Date.now() - started < 60_000) {
-        const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
-        // With its metres next to it, or it's water of the same colour
-        const marker = seen && seen.distance != null ? seen : null
+        // By its distance label first (any colour); by colour only with metres next to it
+        let marker = await findMarkerText(this.lang)
+        if (!marker) {
+          const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
+          if (seen && seen.distance != null) marker = seen
+        }
         if (!marker) {
           // Behind her: stop and turn to find it
           if (walking) {
@@ -729,13 +756,28 @@ class FortniteBot {
       await fortniteInput.key(k.forward, false)
       await fortniteInput.key(k.sprint, false)
     }
-    this.log('At the start of the route, closest', best, 'm')
+    const reached = best <= Math.max(3, this.config.anchorDistance + 2)
+    this.log(reached ? 'At the start of the route, closest' : 'Did not reach the start of the route, closest', best, 'm')
+    return reached
   }
 
   /** The recorded route: start point, facing, then one piece per chest */
   private async replay(route: RecordedRoute): Promise<void> {
-    if (this.markerPlaced) await this.walkToAnchor()
-    else this.log('No marker this match: running the route from where she landed')
+    if (!this.markerPlaced) {
+      this.log('No marker this match: skipping the route')
+      this.speak(this.es ? '[sad] Esta partida no pude poner el marcador, así que no sé dónde arranca el recorrido. Salgo y busco otra.' : "[sad] I couldn't place the marker this match, so I don't know where the route starts. Leaving for another.")
+      return
+    }
+    // Twice: the first try may start while she's still coming down
+    let reached = await this.walkToAnchor()
+    if (!reached) {
+      await this.wait(3000)
+      reached = await this.walkToAnchor()
+    }
+    if (!reached) {
+      this.speak(this.es ? '[sad] No llegué al punto donde empieza el recorrido. Salgo y busco otra partida.' : "[sad] I didn't reach the start of the route. Leaving for another match.")
+      return
+    }
     this.phase = 'route'
     await this.levelCamera()
     if (!(await this.faceHeading(route.anchorHeading)) && route.anchorHeading != null) {
