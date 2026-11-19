@@ -15,6 +15,7 @@
 
 import { consciousnessService } from '../consciousness-service'
 import { fortniteInput } from './fortnite-input'
+import { lookAtScreen } from '../screen-worker'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
@@ -55,6 +56,11 @@ class FortniteBot {
   private jumpBearing: number | null = null
   /** The marker really went on the map this match (checked on screen) */
   private markerPlaced = false
+  /** Where the marker is on the zoomed-out map, and how far the bus was from it when she jumped */
+  private mapTarget: { x: number; y: number } | null = null
+  private jumpDistancePx = 0
+  /** The bus's last place on the map and its speed (px/ms), to tell it apart from her own icon */
+  private busMotion: { x: number; y: number; at: number; vx: number; vy: number } | null = null
   /** This match's marker colour, taken from the map when she placed it (it changes from match to match) */
   private matchMarkerColor: { r: number; g: number; b: number; tolerance: number } | null = null
 
@@ -276,6 +282,9 @@ class FortniteBot {
   private async bus(route: FortniteRoute): Promise<void> {
     this.phase = 'bus'
     this.jumpBearing = null
+    this.jumpDistancePx = 0
+    this.mapTarget = null
+    this.busMotion = null
     this.matchMarkerColor = null
     await this.wait(1500)
     await this.tap(this.config.keys.map)
@@ -314,6 +323,17 @@ class FortniteBot {
           last = mover
           continue
         }
+        // Once its course is known, something off it is another icon (supply drops, bosses...)
+        if (track.length >= 3) {
+          const a = track[track.length - 2]
+          const b = track[track.length - 1]
+          const px = b.x + (b.x - a.x)
+          const py = b.y + (b.y - a.y)
+          if (Math.hypot(mover.x - px, mover.y - py) > w * 0.03) {
+            this.log('Bus track: ignoring something off the course at', { x: mover.x, y: mover.y })
+            continue
+          }
+        }
         last = mover
         const d = Math.hypot(mover.x - target.x, mover.y - target.y)
         track.push({ x: mover.x, y: mover.y, d: Math.round(d), ms: Date.now() - started })
@@ -325,14 +345,23 @@ class FortniteBot {
         // Closest it gets: it was coming nearer and now it's moving away (or it's right over it)
         if (track.length >= 4 && (rising >= 3 || d < w * 0.03)) break
       }
-      if (last) this.jumpBearing = mapBearing(last, target)
+      if (last) {
+        this.jumpBearing = mapBearing(last, target)
+        this.jumpDistancePx = Math.hypot(last.x - target.x, last.y - target.y)
+      }
+      this.mapTarget = target
+      if (track.length >= 2) {
+        const a = track[0]
+        const b = track[track.length - 1]
+        const dt = Math.max(1, b.ms - a.ms)
+        this.busMotion = { x: b.x, y: b.y, at: Date.now(), vx: (b.x - a.x) / dt, vy: (b.y - a.y) / dt }
+      }
       this.log('Bus track:', track.slice(-6), 'jump bearing', this.jumpBearing, 'marker placed', this.markerPlaced)
       if (lastShot) this.saveDebug('bus-track', lastShot.jpeg, { target, track, jumpBearing: this.jumpBearing, markerPlaced: this.markerPlaced })
     }
     await this.tap(this.config.keys.map)
     await this.wait(300)
-    await this.tap(this.config.keys.jump)
-    await this.wait(400)
+    // Once: a second press in the air opens the glider, and then she floats down slowly
     await this.tap(this.config.keys.jump)
     this.log('Jumped')
   }
@@ -480,18 +509,21 @@ class FortniteBot {
     const { w, h } = screenSize()
     const started = Date.now()
     let lostSince = 0
-    let lastHeadingFix = 0
+    let lastMapFix = Date.now()
     let lastLog = 0
+    let shotSaved = false
     // Landed short: the metres stopped going down for a while
     let closest = Infinity
     let closestAt = Date.now()
-    // Facing the place first: the direction from where she jumped to it, read off the map
+    // Facing the place first: the direction from where she jumped to it, read off the map (the
+    // compass reads best now, with the camera level)
     if (this.jumpBearing != null) {
       const faced = await this.faceHeading(this.jumpBearing)
-      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), faced ? 'ok' : '(compass not readable)')
+      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), faced ? 'ok' : '(compass not readable)', 'map distance', Math.round(this.jumpDistancePx))
     }
-    // Head down first: a skydive straight down is the fastest
-    await this.turn(0, 35)
+    // Diving: steep when the place is right below (she jumped on top of it), less when it's far
+    let pitch = this.jumpDistancePx > 0 && this.jumpDistancePx < w * 0.05 ? 70 : 40
+    await this.turn(0, pitch)
     await this.key(this.config.keys.forward, true)
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
@@ -520,18 +552,38 @@ class FortniteBot {
           const offY = (marker.y - h * 0.62) / (h / 2)
           // Proportional turn; a degree is countsPerDegree, half the screen is roughly 45 degrees
           await this.turn(offX * 40, offY * 25)
-        } else if (this.jumpBearing != null) {
-          // Marker not in sight: keep flying the map's direction (never gives up on it: only
-          // arriving, landing or the time limit end the flight)
-          if (Date.now() - lastHeadingFix > 2500) {
-            lastHeadingFix = Date.now()
-            await this.faceHeading(this.jumpBearing)
+        } else if (this.mapTarget) {
+          // Marker not in sight: every few seconds a look at the map says where she's going and
+          // where the marker is; the difference is the turn. No compass needed (it can't be read
+          // with the camera pointed at the ground). Only arriving, landing or the time limit end the flight
+          if (Date.now() - lastMapFix > 6000) {
+            const fix = await this.mapFix()
+            lastMapFix = Date.now()
+            if (fix) {
+              this.log('Glide map fix:', fix)
+              if (fix.distance < w * 0.012) {
+                // Right above it: straight down
+                if (pitch < 85) {
+                  await this.turn(0, 85 - pitch)
+                  pitch = 85
+                }
+              } else if (fix.travel != null) {
+                await this.turn(headingDelta(fix.travel, fix.bearing), 0)
+              }
+            }
           }
         } else {
           // Not on screen: turn in place to find it, and if it's gone for long, we've landed on it
           if (!lostSince) lostSince = Date.now()
           if (Date.now() - lostSince > 12000) break
           await this.turn(45, 0)
+        }
+        // One picture of the flight per match, to see the HUD (compass, marker label) when something is off
+        if (!shotSaved && Date.now() - started > 8000) {
+          shotSaved = true
+          const { w: sw, h: sh } = screenSize()
+          const look = await lookAtScreen({ x: 0, y: 0, w: sw, h: sh, jpeg: true, maxSide: 1600, quality: 85 })
+          if (look?.jpeg) this.saveDebug('glide', look.jpeg, { pitch })
         }
         await this.wait(250)
       }
@@ -540,7 +592,52 @@ class FortniteBot {
     }
     await this.wait(this.config.landWaitMs)
     // Look straight ahead again for the route (it was recorded looking ahead)
-    await this.turn(0, -35)
+    await this.turn(0, -pitch)
+  }
+
+  /**
+   * In the air: opens the map, takes three pictures 0.7 s apart and closes it. Her icon is what
+   * moves (the bus is left out by where it should be now), so two moves give where she is and which
+   * way she's going; with the marker's place, the bearing to it and how far.
+   */
+  private async mapFix(): Promise<{ at: { x: number; y: number }; travel: number | null; bearing: number; distance: number } | null> {
+    if (!this.mapTarget) return null
+    const { w } = screenSize()
+    await this.tap(this.config.keys.map)
+    await sleep(900)
+    await this.zoomOutMap()
+    const shots = [] as NonNullable<Awaited<ReturnType<typeof grabGray>>>[]
+    for (let i = 0; i < 3; i++) {
+      if (i) await sleep(700)
+      const shot = await grabGray(this.config.markerColor)
+      if (shot) shots.push(shot)
+    }
+    await this.tap(this.config.keys.map)
+    await sleep(250)
+    if (shots.length < 3) return null
+    const exclude: { x: number; y: number; r: number }[] = []
+    if (this.busMotion) {
+      const dt = Date.now() - this.busMotion.at
+      exclude.push({ x: this.busMotion.x + this.busMotion.vx * dt, y: this.busMotion.y + this.busMotion.vy * dt, r: w * 0.04 })
+    }
+    // The marker may pulse
+    exclude.push({ x: this.mapTarget.x, y: this.mapTarget.y, r: w * 0.012 })
+    const m1 = findMover(shots[0], shots[1], exclude)
+    const m2 = findMover(shots[1], shots[2], exclude)
+    const at = m2 || m1
+    if (!at) {
+      this.saveDebug('map-fix', shots[2].jpeg, { exclude })
+      return null
+    }
+    const moved = m1 && m2 ? Math.hypot(m2.x - m1.x, m2.y - m1.y) : 0
+    // Too small a move gives no reliable direction (she's falling almost straight down)
+    const travel = m1 && m2 && moved >= w * 0.003 ? mapBearing(m1, m2) : null
+    return {
+      at: { x: at.x, y: at.y },
+      travel: travel == null ? null : Math.round(travel),
+      bearing: Math.round(mapBearing(at, this.mapTarget)),
+      distance: Math.round(Math.hypot(at.x - this.mapTarget.x, at.y - this.mapTarget.y))
+    }
   }
 
   private async runRoute(route: FortniteRoute): Promise<void> {

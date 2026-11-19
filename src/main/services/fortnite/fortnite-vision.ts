@@ -464,10 +464,19 @@ export function findNameLike(lines: ScreenLine[] | null, name: string, min = 0.7
  * What moved between two shots of the open map: the Battle Bus (nothing else on the map moves).
  * Screen coordinates, or null when nothing moved enough.
  */
-export function findMover(prev: GrayShot, cur: GrayShot): { x: number; y: number; count: number } | null {
+export function findMover(prev: GrayShot, cur: GrayShot, exclude: { x: number; y: number; r: number }[] = []): { x: number; y: number; count: number } | null {
   if (prev.width !== cur.width || prev.height !== cur.height) return null
   const mask = new Uint8Array(cur.width * cur.height)
   for (let i = 0; i < mask.length; i++) if (Math.abs(cur.gray[i] - prev.gray[i]) > 40) mask[i] = 1
+  // Things known to move that aren't what's wanted (the bus, once she has jumped off it)
+  for (const e of exclude) {
+    const cx = e.x / cur.scale
+    const cy = e.y / cur.scale
+    const r = e.r / cur.scale
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(cur.height - 1, Math.ceil(cy + r)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(cur.width - 1, Math.ceil(cx + r)); x++) mask[y * cur.width + x] = 0
+    }
+  }
   const win = Math.max(10, Math.round(cur.width / 48))
   const spot = densestSpot(mask, cur.width, cur.height, { x0: 0.25, x1: 0.78, y0: 0.08, y1: 0.92 }, win, Math.round(win * 0.8))
   return spot ? { x: Math.round(spot.x * cur.scale), y: Math.round(spot.y * cur.scale), count: spot.count } : null

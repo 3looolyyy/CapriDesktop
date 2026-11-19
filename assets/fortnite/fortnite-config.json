@@ -81,7 +81,7 @@
   "busJumpDistance": 450,
   "busMaxMs": 150000,
   "arriveDistance": 12,
-  "glideMaxMs": 90000,
+  "glideMaxMs": 60000,
   "landWaitMs": 2500,
   "chestHoldMs": 900,
   "stopOnGoal": false,
