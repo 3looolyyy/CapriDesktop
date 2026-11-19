@@ -34,7 +34,7 @@ function amount(word: string | undefined): number {
 }
 
 function es(): boolean {
-  return consciousnessService.getPreferredLanguage() !== 'en'
+  return consciousnessService.getPreferredLanguage() === 'es'
 }
 
 function countLine(): string {

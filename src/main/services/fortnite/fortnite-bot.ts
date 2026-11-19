@@ -51,7 +51,7 @@ class FortniteBot {
   }
 
   private get es(): boolean {
-    return consciousnessService.getPreferredLanguage() !== 'en'
+    return consciousnessService.getPreferredLanguage() === 'es'
   }
 
   private get lang(): string {
