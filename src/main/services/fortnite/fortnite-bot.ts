@@ -18,7 +18,7 @@ import { fortniteInput } from './fortnite-input'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplate, findMarker, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplate, findMarker, findMover, mapBearing, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -51,6 +51,8 @@ class FortniteBot {
   private armed: { name: string; poi: string } | null = null
   private recordingState: { name: string; poi: string; map: MapReading; anchorHeading: number | null; marks: ChestMark[]; timer: NodeJS.Timeout } | null = null
   private recordBusy = false
+  /** Compass bearing from where she jumped to the place, read off the map */
+  private jumpBearing: number | null = null
 
   constructor() {
     fortniteInput.onAbort(() => {
@@ -243,7 +245,8 @@ class FortniteBot {
     for (;;) {
       await this.ensureFocus()
       const lines = await readText(undefined, this.lang)
-      if (findWords(lines, this.config.words.bus)) return
+      // In the match: the bus prompt, or the match HUD (custom islands have no "Jump" prompt)
+      if (findWords(lines, this.config.words.bus) || findWords(lines, this.config.words.inMatch || [])) return
       const play = findWords(lines, this.config.words.play)
       if (play && Date.now() - clickedAt > 20000) {
         await fortniteInput.click(play.x + play.w / 2, play.y + play.h / 2)
@@ -261,36 +264,72 @@ class FortniteBot {
     }
   }
 
-  /** On the bus: marker on the route's place, then jump when it's closest */
+  /**
+   * On the bus, with the map open the whole ride: the marker goes on the route's place (found by
+   * picture), the bus is whatever moves on the map, and she jumps when the bus stops getting closer
+   * to the place. The bus comes in from a different side every match; the map is always the same.
+   */
   private async bus(route: FortniteRoute): Promise<void> {
     this.phase = 'bus'
+    this.jumpBearing = null
     await this.wait(1500)
-    const marked = await this.markOnMap(route)
-    if (!marked) this.speak(this.es ? `[curious] No encontré "${route.poi}" en el mapa. Salto igual y hago el recorrido donde caiga.` : `[curious] I couldn't find "${route.poi}" on the map. Jumping anyway.`)
-    const started = Date.now()
-    let best = Infinity
-    while (marked && Date.now() - started < this.config.busMaxMs) {
-      const marker = await findMarker(this.config.markerColor, this.lang)
-      const d = marker?.distance
-      if (d != null) {
-        if (d <= this.config.busJumpDistance) break
-        // It was getting closer and now it's moving away: this is the closest the bus gets
-        if (best < Infinity && d > best + 40) break
-        best = Math.min(best, d)
+    await this.tap(this.config.keys.map)
+    await this.wait(1300)
+    const target = await this.markOnOpenMap(route)
+    if (!target) this.speak(this.es ? `[curious] No encontré "${route.poi}" en el mapa. Salto igual y hago el recorrido donde caiga.` : `[curious] I couldn't find "${route.poi}" on the map. Jumping anyway.`)
+    const { w } = screenSize()
+    const track: { x: number; y: number; d: number; ms: number }[] = []
+    let lastShot: Awaited<ReturnType<typeof grabGray>> = null
+    if (target) {
+      const started = Date.now()
+      let prev = await grabGray(this.config.markerColor)
+      let last: { x: number; y: number } | null = null
+      let best = Infinity
+      let rising = 0
+      while (Date.now() - started < this.config.busMaxMs) {
+        await this.wait(700)
+        const cur = await grabGray(this.config.markerColor)
+        if (!cur || !prev) {
+          prev = cur
+          continue
+        }
+        lastShot = cur
+        const mover = findMover(prev, cur)
+        prev = cur
+        if (!mover) continue
+        // The marker just placed may pulse; that isn't the bus
+        if (Math.hypot(mover.x - target.x, mover.y - target.y) < w * 0.02) continue
+        // A jump across the map is noise, not the bus
+        if (last && Math.hypot(mover.x - last.x, mover.y - last.y) > w * 0.1) {
+          last = mover
+          continue
+        }
+        last = mover
+        const d = Math.hypot(mover.x - target.x, mover.y - target.y)
+        track.push({ x: mover.x, y: mover.y, d: Math.round(d), ms: Date.now() - started })
+        if (d < best) {
+          best = d
+          rising = 0
+        } else if (d > best + w * 0.004) rising++
+        // Closest it gets: it was coming nearer and now it's moving away (or it's right over it)
+        if (track.length >= 3 && (rising >= 2 || d < w * 0.03)) break
       }
-      await this.wait(700)
+      if (last) this.jumpBearing = mapBearing(last, target)
+      console.log('[Fortnite] Bus track:', track.slice(-6), 'jump bearing', this.jumpBearing)
+      if (track.length < 3 && lastShot) this.saveDebug('bus-track', lastShot.jpeg, { target, track })
     }
+    await this.tap(this.config.keys.map)
+    await this.wait(300)
     await this.tap(this.config.keys.jump)
     await this.wait(400)
     await this.tap(this.config.keys.jump)
-    console.log('[Fortnite] Jumped, closest marker distance', best)
+    console.log('[Fortnite] Jumped')
   }
 
-  private async markOnMap(route: FortniteRoute): Promise<boolean> {
+  /** With the map open: finds the route's place and drops the marker there. The point, or null */
+  private async markOnOpenMap(route: FortniteRoute): Promise<{ x: number; y: number } | null> {
     const template = route.recording ? loadRecordedRoute(route.recording)?.mapTemplate || null : null
-    if (!template && !route.poi.trim()) return false
-    await this.tap(this.config.keys.map)
-    await this.wait(1300)
+    if (!template && !route.poi.trim()) return null
     let spot: { x: number; y: number } | null = null
     // By picture first: the piece of map recorded around the start point
     if (template) {
@@ -311,9 +350,7 @@ class FortniteBot {
       await fortniteInput.click(spot.x, spot.y, this.config.mapMarkerButton)
       await this.wait(500)
     }
-    await this.tap(this.config.keys.map)
-    await this.wait(800)
-    return !!spot
+    return spot
   }
 
   /** The place's name on the open map, allowing for OCR misreading a letter or two */
@@ -370,6 +407,9 @@ class FortniteBot {
     const { w, h } = screenSize()
     const started = Date.now()
     let lostSince = 0
+    let lastHeadingFix = 0
+    // Facing the place first: the direction from where she jumped to it, read off the map
+    if (this.jumpBearing != null) await this.faceHeading(this.jumpBearing)
     // Head down first: a skydive straight down is the fastest
     await this.turn(0, 35)
     await this.key(this.config.keys.forward, true)
@@ -383,6 +423,14 @@ class FortniteBot {
           const offY = (marker.y - h * 0.62) / (h / 2)
           // Proportional turn; a degree is countsPerDegree, half the screen is roughly 45 degrees
           await this.turn(offX * 40, offY * 25)
+        } else if (this.jumpBearing != null) {
+          // Marker not in sight: keep flying the map's direction, checked on the compass now and then
+          if (!lostSince) lostSince = Date.now()
+          if (Date.now() - lostSince > 25000) break
+          if (Date.now() - lastHeadingFix > 2500) {
+            lastHeadingFix = Date.now()
+            await this.faceHeading(this.jumpBearing)
+          }
         } else {
           // Not on screen: turn in place to find it, and if it's gone for long, we've landed on it
           if (!lostSince) lostSince = Date.now()

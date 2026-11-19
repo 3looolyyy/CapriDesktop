@@ -408,3 +408,22 @@ export function findNameLike(lines: ScreenLine[] | null, name: string, min = 0.7
   }
   return best
 }
+
+/**
+ * What moved between two shots of the open map: the Battle Bus (nothing else on the map moves).
+ * Screen coordinates, or null when nothing moved enough.
+ */
+export function findMover(prev: GrayShot, cur: GrayShot): { x: number; y: number; count: number } | null {
+  if (prev.width !== cur.width || prev.height !== cur.height) return null
+  const mask = new Uint8Array(cur.width * cur.height)
+  for (let i = 0; i < mask.length; i++) if (Math.abs(cur.gray[i] - prev.gray[i]) > 40) mask[i] = 1
+  const win = Math.max(10, Math.round(cur.width / 48))
+  const spot = densestSpot(mask, cur.width, cur.height, { x0: 0.25, x1: 0.78, y0: 0.08, y1: 0.92 }, win, Math.round(win * 0.8))
+  return spot ? { x: Math.round(spot.x * cur.scale), y: Math.round(spot.y * cur.scale), count: spot.count } : null
+}
+
+/** Compass bearing from one map point to another (map is north-up): 0 = north, 90 = east */
+export function mapBearing(from: { x: number; y: number }, to: { x: number; y: number }): number {
+  const deg = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI
+  return (deg + 360) % 360
+}

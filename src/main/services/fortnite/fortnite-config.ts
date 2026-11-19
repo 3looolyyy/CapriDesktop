@@ -38,7 +38,7 @@ export interface FortniteConfig {
   /** Mouse counts that turn the camera one degree; depends on the in-game sensitivity */
   countsPerDegree: number
   markerColor: { r: number; g: number; b: number; tolerance: number }
-  words: { play: string[]; bus: string[]; leave: string[]; confirm: string[]; eliminated: string[]; chest: string[]; goal: string[] }
+  words: { play: string[]; bus: string[]; inMatch?: string[]; leave: string[]; confirm: string[]; eliminated: string[]; chest: string[]; goal: string[] }
   /** Compass bar, as fractions of the screen */
   compassRegion: { x: number; y: number; w: number; h: number }
   /** Metres from the marker that count as standing on the start of a recorded route */

@@ -62,6 +62,12 @@
       "token pirata",
       "ficha pirata",
       "pirate token"
+    ],
+    "inMatch": [
+      "jugadores restantes",
+      "players remaining",
+      "dano de la tormenta",
+      "storm damage"
     ]
   },
   "compassRegion": {
@@ -72,7 +78,7 @@
   },
   "anchorDistance": 1,
   "busJumpDistance": 450,
-  "busMaxMs": 60000,
+  "busMaxMs": 150000,
   "arriveDistance": 12,
   "glideMaxMs": 90000,
   "landWaitMs": 2500,

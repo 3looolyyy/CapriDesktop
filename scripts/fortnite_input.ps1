@@ -226,6 +226,7 @@ public static class CapriFortniteInput {
     // Diagnostics: raw messages seen, from no device (injected), and the last error
     public static int rawSeen, rawInjected, rawErrors, rawKeys, rawMouse, rawButtons, polledKeys;
     public static string rawLastError = "";
+    public static string usedSources = "";
     static long lastFlush;
 
     static IntPtr sinkHandle;
@@ -238,6 +239,7 @@ public static class CapriFortniteInput {
         ManualResetEvent ready = new ManualResetEvent(false);
         sinkThread = new Thread(() => {
             new RawSink();
+            InstallMouseHook();
             ready.Set();
             Application.Run();
         });
@@ -319,6 +321,8 @@ public static class CapriFortniteInput {
             rec.Length = 0; recKeysDown.Clear(); pdx = 0; pdy = 0; lastFlush = 0;
             rawSeen = 0; rawInjected = 0; rawErrors = 0; rawKeys = 0; rawMouse = 0; rawButtons = 0; polledKeys = 0; rawLastError = "";
             polled.Clear();
+            lock (hooked) hooked.Clear();
+            hdx = 0; hdy = 0; hookMoves = 0; hookFlush = 0; usedSources = "";
             recClock.Restart();
             recording = true;
         }
@@ -362,22 +366,70 @@ public static class CapriFortniteInput {
         t.Start();
     }
 
-    // Raw Input events, plus the polled keys/clicks when Raw Input had none of those
-    static string Merge(string raw) {
-        bool needKeys = rawKeys == 0, needButtons = rawButtons == 0;
-        List<Polled> extra = new List<Polled>();
-        lock (polled) {
-            foreach (Polled p in polled) {
-                if (p.ev[0] == 'K' ? needKeys : needButtons) extra.Add(p);
+    // ---------- low-level mouse hook: movement when the game keeps Raw Input to itself ----------
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSLLHOOKSTRUCT { public int x; public int y; public uint mouseData; public uint flags; public uint time; public IntPtr extra; }
+    delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int idHook, HookProc fn, IntPtr mod, uint thread);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int X; public int Y; }
+    [DllImport("user32.dll", EntryPoint = "GetCursorPos")] static extern bool GetCursorPt(out PT p);
+
+    static HookProc hookProc; // kept alive: the hook calls it from native code
+    static IntPtr hookHandle;
+    static readonly List<Polled> hooked = new List<Polled>();
+    static int hdx, hdy, hookMoves;
+    static long hookFlush;
+
+    // Called on the sink thread (it has the message loop the hook needs)
+    static void InstallMouseHook() {
+        hookProc = (code, wParam, lParam) => {
+            if (code >= 0 && recording && (long)wParam == 0x0200) {
+                MSLLHOOKSTRUCT m = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
+                // Where it's going minus where it is: the move, even when the game pins the cursor in the middle
+                PT cur; GetCursorPt(out cur);
+                hdx += m.x - cur.X; hdy += m.y - cur.Y;
+                long t = recClock.ElapsedMilliseconds;
+                if (t - hookFlush >= 15 && (hdx != 0 || hdy != 0)) {
+                    lock (hooked) { hooked.Add(new Polled { t = t, ev = "M," + hdx + "," + hdy }); hookMoves++; }
+                    hdx = 0; hdy = 0; hookFlush = t;
+                }
             }
-        }
-        if (extra.Count == 0) return raw;
-        List<Polled> all = new List<Polled>();
+            return CallNextHookEx(hookHandle, code, wParam, lParam);
+        };
+        hookHandle = SetWindowsHookEx(14, hookProc, GetModuleHandle(null), 0);
+    }
+
+    public static string HookInfo() { return "hook=" + (hookHandle != IntPtr.Zero) + " moves=" + hookMoves; }
+
+    static int CountKind(List<Polled> list, char kind) {
+        int n = 0;
+        lock (list) foreach (Polled p in list) if (p.ev[0] == kind) n++;
+        return n;
+    }
+
+    // For each kind of input, the source that caught the most of it: Raw Input, the polled key
+    // state (keys, clicks) or the mouse hook (movement). Fortnite in a match keeps Raw Input to itself
+    static string Merge(string raw) {
+        List<Polled> rawList = new List<Polled>();
         foreach (string item in raw.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) {
             int comma = item.IndexOf(',');
-            all.Add(new Polled { t = long.Parse(item.Substring(0, comma), CultureInfo.InvariantCulture), ev = item.Substring(comma + 1) });
+            rawList.Add(new Polled { t = long.Parse(item.Substring(0, comma), CultureInfo.InvariantCulture), ev = item.Substring(comma + 1) });
         }
-        all.AddRange(extra);
+        bool pollKeys = CountKind(polled, 'K') > CountKind(rawList, 'K') * 2;
+        bool pollButtons = CountKind(polled, 'B') > CountKind(rawList, 'B') * 2;
+        bool hookMove = CountKind(hooked, 'M') > CountKind(rawList, 'M') * 2;
+        usedSources = "keys=" + (pollKeys ? "poll" : "raw") + " buttons=" + (pollButtons ? "poll" : "raw") + " move=" + (hookMove ? "hook" : "raw");
+        List<Polled> all = new List<Polled>();
+        foreach (Polled p in rawList) {
+            char k = p.ev[0];
+            if ((k == 'K' && pollKeys) || (k == 'B' && pollButtons) || (k == 'M' && hookMove)) continue;
+            all.Add(p);
+        }
+        lock (polled) foreach (Polled p in polled) if ((p.ev[0] == 'K' && pollKeys) || (p.ev[0] == 'B' && pollButtons)) all.Add(p);
+        if (hookMove) lock (hooked) all.AddRange(hooked);
         // Stable sort by time
         List<Polled> sorted = new List<Polled>();
         foreach (Polled p in all) {
@@ -516,7 +568,7 @@ while ($true) {
             'recStop'  {
                 # Built by hand: a long recording through ConvertTo-Json is slow
                 $data = [CapriFortniteInput]::RecStop()
-                $diag = @{ seen = [CapriFortniteInput]::rawSeen; injected = [CapriFortniteInput]::rawInjected; keys = [CapriFortniteInput]::rawKeys; mouse = [CapriFortniteInput]::rawMouse; buttons = [CapriFortniteInput]::rawButtons; polledKeys = [CapriFortniteInput]::polledKeys; errors = [CapriFortniteInput]::rawErrors; lastError = [CapriFortniteInput]::rawLastError; sink = [CapriFortniteInput]::SinkInfo() } | ConvertTo-Json -Compress
+                $diag = @{ seen = [CapriFortniteInput]::rawSeen; injected = [CapriFortniteInput]::rawInjected; keys = [CapriFortniteInput]::rawKeys; mouse = [CapriFortniteInput]::rawMouse; buttons = [CapriFortniteInput]::rawButtons; polledKeys = [CapriFortniteInput]::polledKeys; errors = [CapriFortniteInput]::rawErrors; lastError = [CapriFortniteInput]::rawLastError; sink = [CapriFortniteInput]::SinkInfo(); hook = [CapriFortniteInput]::HookInfo(); used = [CapriFortniteInput]::usedSources } | ConvertTo-Json -Compress
                 [CapriFortniteInput]::WriteLine('{"id":' + [int]$req.id + ',"ok":true,"diag":' + $diag + ',"data":"' + $data + '"}')
                 $answered = $true
             }
