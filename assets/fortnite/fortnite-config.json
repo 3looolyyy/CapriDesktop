@@ -14,10 +14,10 @@
   "mapMarkerButton": "right",
   "countsPerDegree": 12,
   "markerColor": {
-    "r": 250,
-    "g": 222,
-    "b": 70,
-    "tolerance": 60
+    "r": 33,
+    "g": 120,
+    "b": 215,
+    "tolerance": 35
   },
   "words": {
     "play": [

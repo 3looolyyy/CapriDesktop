@@ -526,7 +526,8 @@ class FortniteBot {
    * recording starts from this pitch, and so does every replay.
    */
   private async levelCamera(): Promise<void> {
-    await this.ensureFocus()
+    // Not through ensureFocus: that one stops when she isn't playing, and a recording starts while she isn't
+    if ((await fortniteInput.foreground()).toLowerCase() !== this.config.processName.toLowerCase()) return
     const cpd = this.config.countsPerDegree
     await fortniteInput.move(0, 130 * cpd, 30)
     await sleep(150)
@@ -719,6 +720,9 @@ class FortniteBot {
           ? `[excited] Grabando. Hacé tu recorrido y abrí los cofres. F9 para terminar.`
           : `[excited] Recording. Run your route and open the chests. F9 to finish.`
       )
+    } catch (err) {
+      console.error('[Fortnite] Could not start recording:', err)
+      this.speak(this.es ? `[sad] No pude empezar a grabar: ${(err as Error).message || err}` : `[sad] I couldn't start recording: ${(err as Error).message || err}`)
     } finally {
       this.recordBusy = false
     }
@@ -763,6 +767,9 @@ class FortniteBot {
           ? `[happy] Listo, guardé "${state.name}": ${secs} segundos y ${chests} ${chests === 1 ? 'cofre' : 'cofres'}.${warnings} Decime "jugá Fortnite" y lo hago yo.`
           : `[happy] Saved "${state.name}": ${secs} seconds and ${chests} ${chests === 1 ? 'chest' : 'chests'}.${warnings} Say "play Fortnite" and I'll run it.`
       )
+    } catch (err) {
+      console.error('[Fortnite] Could not save the recording:', err)
+      this.speak(this.es ? `[sad] No pude guardar la grabación: ${(err as Error).message || err}` : `[sad] I couldn't save the recording: ${(err as Error).message || err}`)
     } finally {
       this.recordBusy = false
     }

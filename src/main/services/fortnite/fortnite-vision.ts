@@ -78,10 +78,8 @@ export async function findMarker(color: { r: number; g: number; b: number; toler
   const bitmap = image.toBitmap() // BGRA
   const sx = w / size.width
   const sy = h / size.height
-  let count = 0
-  let sumX = 0
-  let sumY = 0
   const tol2 = color.tolerance * color.tolerance
+  const mask = new Uint8Array(size.width * size.height)
   for (let y = Math.floor(size.height * 0.08); y < size.height * 0.85; y++) {
     for (let x = 0; x < size.width; x++) {
       // Minimap and squad list (top corners), inventory (bottom right)
@@ -90,15 +88,14 @@ export async function findMarker(color: { r: number; g: number; b: number; toler
       const db = bitmap[i] - color.b
       const dg = bitmap[i + 1] - color.g
       const dr = bitmap[i + 2] - color.r
-      if (dr * dr + dg * dg + db * db > tol2) continue
-      count++
-      sumX += x
-      sumY += y
+      if (dr * dr + dg * dg + db * db <= tol2) mask[y * size.width + x] = 1
     }
   }
-  if (count < 3) return null
-  const x = Math.round((sumX / count) * sx)
-  const y = Math.round((sumY / count) * sy)
+  // The marker is one tight blob; water or sky of a similar colour is spread out
+  const spot = densestSpot(mask, size.width, size.height, { x0: 0, x1: 0.999, y0: 0, y1: 0.999 }, 8, 4)
+  if (!spot) return null
+  const x = Math.round(spot.x * sx)
+  const y = Math.round(spot.y * sy)
   let distance: number | null = null
   if (readDistance) {
     // The metres sit just under (or next to) the marker icon
@@ -224,19 +221,60 @@ export async function grabGray(color: { r: number; g: number; b: number; toleran
 
 /** Centre of the marker's colour inside the map (the middle of the screen), screen coordinates */
 export function markerOnMap(shot: GrayShot): { x: number; y: number } | null {
-  let count = 0
-  let sx = 0
-  let sy = 0
-  for (let y = Math.floor(shot.height * 0.05); y < shot.height * 0.95; y++) {
-    for (let x = Math.floor(shot.width * 0.15); x < shot.width * 0.85; x++) {
-      if (!shot.marker[y * shot.width + x]) continue
-      count++
-      sx += x
-      sy += y
+  // The map only: side panels (legend, match info) and the top bar share the marker's colour
+  const win = Math.max(8, Math.round(shot.width / 60))
+  const spot = densestSpot(shot.marker, shot.width, shot.height, { x0: 0.25, x1: 0.78, y0: 0.08, y1: 0.92 }, win, Math.round(win * win * 0.06))
+  return spot ? { x: Math.round(spot.x * shot.scale), y: Math.round(spot.y * shot.scale) } : null
+}
+
+/**
+ * The square window (side `win`) with the most marked pixels inside a region (fractions of the
+ * image), and the centre of those pixels. Water, sky and HUD bits of a similar colour are spread
+ * out; the marker is one tight blob.
+ */
+export function densestSpot(
+  mask: Uint8Array,
+  width: number,
+  height: number,
+  region: { x0: number; x1: number; y0: number; y1: number },
+  win: number,
+  minCount: number
+): { x: number; y: number; count: number } | null {
+  const x0 = Math.floor(width * region.x0)
+  const x1 = Math.floor(width * region.x1)
+  const y0 = Math.floor(height * region.y0)
+  const y1 = Math.floor(height * region.y1)
+  // Summed-area table over the region
+  const w = x1 - x0 + 1
+  const h = y1 - y0 + 1
+  const sat = new Int32Array(w * h)
+  for (let y = 1; y < h; y++) {
+    let row = 0
+    for (let x = 1; x < w; x++) {
+      row += mask[(y0 + y - 1) * width + (x0 + x - 1)]
+      sat[y * w + x] = sat[(y - 1) * w + x] + row
     }
   }
-  if (count < 4) return null
-  return { x: Math.round((sx / count) * shot.scale), y: Math.round((sy / count) * shot.scale) }
+  let best = { x: 0, y: 0, count: 0 }
+  for (let y = 0; y + win < h; y++) {
+    for (let x = 0; x + win < w; x++) {
+      const c = sat[(y + win) * w + x + win] - sat[y * w + x + win] - sat[(y + win) * w + x] + sat[y * w + x]
+      if (c > best.count) best = { x, y, count: c }
+    }
+  }
+  if (best.count < minCount) return null
+  let sx = 0
+  let sy = 0
+  let n = 0
+  for (let y = best.y; y < best.y + win; y++) {
+    for (let x = best.x; x < best.x + win; x++) {
+      if (!mask[(y0 + y) * width + (x0 + x)]) continue
+      sx += x0 + x
+      sy += y0 + y
+      n++
+    }
+  }
+  return { x: sx / n, y: sy / n, count: best.count }
 }
 
 /** A piece of the map around the marker, with the marker and the player's icon left out */
