@@ -137,44 +137,68 @@ export async function readHeading(region: CompassRegion, lang?: string): Promise
   const lines = await readText(box, lang)
   if (!lines) return null
   // OCR may glue labels into one line ("N 15 30"): split it, spreading the boxes evenly
-  const marks: { x: number; deg: number }[] = []
+  const marks: { x: number; deg: number; letter: boolean }[] = []
   for (const line of lines) {
     const tokens = line.text.trim().split(/\s+/).filter(Boolean)
     tokens.forEach((token, i) => {
       const t = token.toLowerCase().replace(/[^a-z0-9]/g, '')
       let deg: number | null = null
-      if (t in CARDINALS) deg = CARDINALS[t]
-      else if (/^\d{1,3}$/.test(t) && Number(t) < 360 && Number(t) % 5 === 0) deg = Number(t)
+      const letter = t in CARDINALS
+      if (letter) deg = CARDINALS[t]
+      else if (/^\d{1,3}$/.test(t) && Number(t) < 360 && Number(t) % 15 === 0) deg = Number(t)
       if (deg == null) return
-      marks.push({ x: line.x + (line.w * (i + 0.5)) / tokens.length, deg })
+      marks.push({ x: line.x + (line.w * (i + 0.5)) / tokens.length, deg, letter })
     })
   }
+  // The big letters are trusted first: on-screen overlays (FPS counters and the like) sit on the
+  // compass and throw in numbers. Numbers only count when they agree with the letters
+  const letters = marks.filter((m) => m.letter)
+  let use = marks
+  if (letters.length >= 2) {
+    const base = fitCompass(letters, box.w)
+    if (base) {
+      use = marks.filter((m) => m.letter || Math.abs(headingDelta(base.at(m.x), m.deg)) < 8)
+    }
+  } else {
+    // No letters: drop the worst number until the rest agree
+    use = [...marks]
+    for (let fit = fitCompass(use, box.w); fit && use.length > 2; fit = fitCompass(use, box.w)) {
+      const worst = use.map((m) => Math.abs(headingDelta(fit!.at(m.x), m.deg))).reduce((bi, e, i, a) => (e > a[bi] ? i : bi), 0)
+      if (Math.abs(headingDelta(fit.at(use[worst].x), use[worst].deg)) < 8) break
+      use.splice(worst, 1)
+    }
+  }
+  const fit = fitCompass(use, box.w)
+  if (!fit) return null
+  return ((fit.at(w / 2) % 360) + 360) % 360
+}
+
+/** A straight line through compass labels (bearing at a pixel); null when it isn't a plausible compass */
+function fitCompass(marks: { x: number; deg: number }[], boxWidth: number): { at: (x: number) => number } | null {
   if (marks.length < 2) return null
-  marks.sort((a, b) => a.x - b.x)
+  const sorted = [...marks].sort((a, b) => a.x - b.x)
   // Bearings grow to the right; unwrap past 360 so the line is straight
-  const unwrapped = [marks[0].deg]
-  for (let i = 1; i < marks.length; i++) {
-    let d = marks[i].deg
+  const unwrapped = [sorted[0].deg]
+  for (let i = 1; i < sorted.length; i++) {
+    let d = sorted[i].deg
     while (d < unwrapped[i - 1]) d += 360
     unwrapped.push(d)
   }
-  // Least squares: deg = a + b * x
-  const n = marks.length
-  const mx = marks.reduce((s, m) => s + m.x, 0) / n
+  const n = sorted.length
+  const mx = sorted.reduce((s, m) => s + m.x, 0) / n
   const my = unwrapped.reduce((s, d) => s + d, 0) / n
   let num = 0
   let den = 0
-  marks.forEach((m, i) => {
+  sorted.forEach((m, i) => {
     num += (m.x - mx) * (unwrapped[i] - my)
     den += (m.x - mx) * (m.x - mx)
   })
   if (!den) return null
   const b = num / den
-  // A misread throws the slope off; a compass bar shows somewhere between ~20 and ~200 degrees
-  const span = Math.abs(b) * box.w
+  // A misread throws the slope off; a compass bar shows somewhere between ~20 and ~400 degrees
+  const span = Math.abs(b) * boxWidth
   if (b <= 0 || span < 20 || span > 400) return null
-  const heading = my + b * (w / 2 - mx)
-  return ((heading % 360) + 360) % 360
+  return { at: (x: number) => my + b * (x - mx) }
 }
 
 /** Shortest turn from one bearing to another, -180..180 (+ = to the right) */
@@ -568,4 +592,15 @@ export async function findMarkerText(lang?: string): Promise<MarkerSighting | nu
     }
   }
   return best
+}
+
+/** Height above the ground while falling or gliding ("871 m", bottom left of the HUD); null when it isn't shown */
+export async function readAltitude(lang?: string): Promise<number | null> {
+  const { w, h } = screenSize()
+  const lines = await readText({ x: Math.round(w * 0.015), y: Math.round(h * 0.925), w: Math.round(w * 0.1), h: Math.round(h * 0.06) }, lang)
+  for (const line of lines || []) {
+    const m = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0').match(/(\d{1,4})m/)
+    if (m) return Number(m[1])
+  }
+  return null
 }

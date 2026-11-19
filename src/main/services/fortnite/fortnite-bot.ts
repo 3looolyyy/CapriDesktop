@@ -19,7 +19,7 @@ import { lookAtScreen } from '../screen-worker'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, readAltitude, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -517,10 +517,15 @@ class FortniteBot {
     let closestAt = Date.now()
     // Facing the place first: the direction from where she jumped to it, read off the map (the
     // compass reads best now, with the camera level)
+    let compassOk = false
     if (this.jumpBearing != null) {
-      const faced = await this.faceHeading(this.jumpBearing)
-      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), faced ? 'ok' : '(compass not readable)', 'map distance', Math.round(this.jumpDistancePx))
+      compassOk = await this.faceHeading(this.jumpBearing)
+      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), compassOk ? 'ok' : '(compass not readable)', 'map distance', Math.round(this.jumpDistancePx))
     }
+    let lastCompassFix = Date.now()
+    let altitude: number | null = null
+    let altitudeSeen = false
+    let altitudeMissing = 0
     // Diving: steep when the place is right below (she jumped on top of it), less when it's far
     let pitch = this.jumpDistancePx > 0 && this.jumpDistancePx < w * 0.05 ? 70 : 40
     await this.turn(0, pitch)
@@ -534,9 +539,19 @@ class FortniteBot {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
           if (seen && seen.distance != null) marker = seen
         }
+        // Height above the ground (HUD, bottom left): gone or zero means she's down
+        altitude = await readAltitude(this.lang)
+        if (altitude != null) {
+          altitudeSeen = true
+          altitudeMissing = 0
+        } else if (altitudeSeen) altitudeMissing++
         if (Date.now() - lastLog > 2000) {
           lastLog = Date.now()
-          this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
+          this.log('Glide', Math.round((Date.now() - started) / 1000), 's: altitude', altitude, 'marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
+        }
+        if ((altitude != null && altitude <= 3) || altitudeMissing >= 4) {
+          this.log('Glide: landed (altitude', altitude, ')')
+          break
         }
         if (marker && marker.distance != null) {
           lostSince = 0
@@ -552,6 +567,12 @@ class FortniteBot {
           const offY = (marker.y - h * 0.62) / (h / 2)
           // Proportional turn; a degree is countsPerDegree, half the screen is roughly 45 degrees
           await this.turn(offX * 40, offY * 25)
+        } else if (compassOk && this.jumpBearing != null) {
+          // Marker not in sight: hold the map's bearing on the compass
+          if (Date.now() - lastCompassFix > 3000) {
+            lastCompassFix = Date.now()
+            await this.faceHeading(this.jumpBearing)
+          }
         } else if (this.mapTarget) {
           // Marker not in sight: every few seconds a look at the map says where she's going and
           // where the marker is; the difference is the turn. No compass needed (it can't be read
@@ -618,7 +639,7 @@ class FortniteBot {
     const exclude: { x: number; y: number; r: number }[] = []
     if (this.busMotion) {
       const dt = Date.now() - this.busMotion.at
-      exclude.push({ x: this.busMotion.x + this.busMotion.vx * dt, y: this.busMotion.y + this.busMotion.vy * dt, r: w * 0.04 })
+      exclude.push({ x: this.busMotion.x + this.busMotion.vx * dt, y: this.busMotion.y + this.busMotion.vy * dt, r: w * 0.08 })
     }
     // The marker may pulse
     exclude.push({ x: this.mapTarget.x, y: this.mapTarget.y, r: w * 0.012 })
