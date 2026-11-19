@@ -123,6 +123,13 @@ public static class CapriFortniteInput {
         }
     }
 
+    // Wheel notches with the pointer at a point (zooming the map)
+    public static void WheelAt(int notches, int x, int y) {
+        if (x >= 0 && y >= 0) { SetCursorPos(x, y); Thread.Sleep(60); }
+        int delta = notches < 0 ? -120 : 120;
+        for (int i = 0; i < Math.Abs(notches); i++) { Wheel(delta); Thread.Sleep(40); }
+    }
+
     static void Wheel(int delta) {
         INPUT input = new INPUT { type = INPUT_MOUSE };
         input.u.mi.mouseData = unchecked((uint)delta); input.u.mi.dwFlags = WHEEL;
@@ -560,6 +567,7 @@ while ($true) {
             'button'   { [CapriFortniteInput]::Button([string]$req.button, [bool]$req.down) }
             'click'    { [CapriFortniteInput]::Click([string]$req.button, $(if ($null -ne $req.x) { [int]$req.x } else { -1 }), $(if ($null -ne $req.y) { [int]$req.y } else { -1 })) }
             'release'  { [CapriFortniteInput]::ReleaseAll() }
+            'wheel'    { [CapriFortniteInput]::WheelAt([int]$req.notches, $(if ($null -ne $req.x) { [int]$req.x } else { -1 }), $(if ($null -ne $req.y) { [int]$req.y } else { -1 })) }
             'focus'    { $out.ok = [CapriFortniteInput]::Focus([string]$req.process) }
             'fg'       { $out.fg = [CapriFortniteInput]::Foreground() }
             'held'     { $out.held = [CapriFortniteInput]::IsDown([string]$req.key) }

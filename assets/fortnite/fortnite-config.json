@@ -12,6 +12,7 @@
     "sprint": "shift"
   },
   "mapMarkerButton": "right",
+  "mapZoomOutNotches": 15,
   "countsPerDegree": 12,
   "markerColor": {
     "r": 33,

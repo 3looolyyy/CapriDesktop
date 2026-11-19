@@ -164,6 +164,11 @@ class FortniteInput {
     await this.send({ op: 'click', button, x: Math.round(x), y: Math.round(y) })
   }
 
+  /** Wheel notches (negative = down) with the pointer at a screen point */
+  public async wheel(notches: number, x = -1, y = -1): Promise<void> {
+    await this.send({ op: 'wheel', notches: Math.round(notches), x: Math.round(x), y: Math.round(y) }, 10000)
+  }
+
   public async releaseAll(): Promise<void> {
     await this.send({ op: 'release' })
   }

@@ -275,6 +275,7 @@ class FortniteBot {
     await this.wait(1500)
     await this.tap(this.config.keys.map)
     await this.wait(1300)
+    await this.zoomOutMap()
     const target = await this.markOnOpenMap(route)
     if (!target) this.speak(this.es ? `[curious] No encontré "${route.poi}" en el mapa. Salto igual y hago el recorrido donde caiga.` : `[curious] I couldn't find "${route.poi}" on the map. Jumping anyway.`)
     const { w } = screenSize()
@@ -324,6 +325,16 @@ class FortniteBot {
     await this.wait(400)
     await this.tap(this.config.keys.jump)
     console.log('[Fortnite] Jumped')
+  }
+
+  /**
+   * The map all the way out (the whole island), like it opens on the bus. The map remembers its zoom
+   * during a match, so it's always set before looking: a picture cut at one zoom isn't found at another.
+   */
+  private async zoomOutMap(): Promise<void> {
+    const { w, h } = screenSize()
+    await fortniteInput.wheel(-this.config.mapZoomOutNotches, w / 2, h / 2)
+    await sleep(700)
   }
 
   /** With the map open: finds the route's place and drops the marker there. The point, or null */
@@ -382,6 +393,7 @@ class FortniteBot {
   private async measureMap(poi: string): Promise<MapReading> {
     await fortniteInput.tap(this.config.keys.map)
     await sleep(1400)
+    await this.zoomOutMap()
     const reading: MapReading = { template: null, poiOffset: null }
     const shot = await grabGray(this.config.markerColor)
     const marker = shot ? markerOnMap(shot) : null

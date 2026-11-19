@@ -35,6 +35,8 @@ export interface FortniteConfig {
   processName: string
   keys: { forward: string; back: string; left: string; right: string; jump: string; interact: string; map: string; menu: string; sprint: string }
   mapMarkerButton: 'left' | 'right'
+  /** Wheel notches down that take the map all the way out */
+  mapZoomOutNotches: number
   /** Mouse counts that turn the camera one degree; depends on the in-game sensitivity */
   countsPerDegree: number
   markerColor: { r: number; g: number; b: number; tolerance: number }
