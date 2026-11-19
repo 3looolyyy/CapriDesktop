@@ -10,6 +10,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { routesDir } from './fortnite-config'
+import type { MapTemplate } from './fortnite-vision'
 
 export interface RecordedSegment {
   /** Events with times from the start of this piece: "t,K,scan,1;t,M,dx,dy;..." */
@@ -23,6 +24,8 @@ export interface RecordedRoute {
   recordedAt: string
   /** Which way the player faced when the recording started */
   anchorHeading: number | null
+  /** The map around the start point, to find it again on the bus without reading names */
+  mapTemplate?: MapTemplate | null
   durationMs: number
   segments: RecordedSegment[]
 }
@@ -99,7 +102,7 @@ function pressBefore(data: string, interactKey: string, t: number): number {
  * and keys held across a cut are let go at the end of one piece and pressed again at the start of
  * the next, so a piece never leaves a key down.
  */
-export function buildRecordedRoute(data: string, marks: ChestMark[], anchorHeading: number | null, interactKey: string): RecordedRoute {
+export function buildRecordedRoute(data: string, marks: ChestMark[], anchorHeading: number | null, interactKey: string, mapTemplate: MapTemplate | null = null): RecordedRoute {
   const interact = String(scanCode(interactKey))
   // Chests: the live ones (exact heading) plus long holds the live check missed
   const live = marks.map((m) => ({ t: pressBefore(data, interactKey, m.t), heading: m.heading }))
@@ -153,7 +156,7 @@ export function buildRecordedRoute(data: string, marks: ChestMark[], anchorHeadi
       segments.push({ data: encode(piece), chest: null })
     }
   })
-  return { version: 1, recordedAt: new Date().toISOString(), anchorHeading, durationMs, segments }
+  return { version: 1, recordedAt: new Date().toISOString(), anchorHeading, mapTemplate, durationMs, segments }
 }
 
 function fileName(routeName: string): string {

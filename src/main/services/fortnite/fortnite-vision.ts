@@ -184,3 +184,189 @@ export async function readHeading(region: CompassRegion, lang?: string): Promise
 export function headingDelta(from: number, to: number): number {
   return ((((to - from) % 360) + 540) % 360) - 180
 }
+
+// ---------- the map, by picture ----------
+
+/** A grayscale screenshot, and where the marker's colour shows in it */
+export interface GrayShot {
+  width: number
+  height: number
+  /** Screen pixels per shot pixel */
+  scale: number
+  gray: Uint8Array
+  marker: Uint8Array
+  jpeg: string
+}
+
+export async function grabGray(color: { r: number; g: number; b: number; tolerance: number }, maxSide = 960): Promise<GrayShot | null> {
+  const { w, h } = screenSize()
+  const look = await lookAtScreen({ x: 0, y: 0, w, h, jpeg: true, maxSide, quality: 90 })
+  if (!look?.jpeg) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const size = image.getSize()
+  const bgra = image.toBitmap()
+  const n = size.width * size.height
+  const gray = new Uint8Array(n)
+  const marker = new Uint8Array(n)
+  const tol2 = color.tolerance * color.tolerance
+  for (let i = 0; i < n; i++) {
+    const b = bgra[i * 4]
+    const g = bgra[i * 4 + 1]
+    const r = bgra[i * 4 + 2]
+    gray[i] = (r * 77 + g * 150 + b * 29) >> 8
+    const dr = r - color.r
+    const dg = g - color.g
+    const db = b - color.b
+    if (dr * dr + dg * dg + db * db <= tol2) marker[i] = 1
+  }
+  return { width: size.width, height: size.height, scale: w / size.width, gray, marker, jpeg: look.jpeg }
+}
+
+/** Centre of the marker's colour inside the map (the middle of the screen), screen coordinates */
+export function markerOnMap(shot: GrayShot): { x: number; y: number } | null {
+  let count = 0
+  let sx = 0
+  let sy = 0
+  for (let y = Math.floor(shot.height * 0.05); y < shot.height * 0.95; y++) {
+    for (let x = Math.floor(shot.width * 0.15); x < shot.width * 0.85; x++) {
+      if (!shot.marker[y * shot.width + x]) continue
+      count++
+      sx += x
+      sy += y
+    }
+  }
+  if (count < 4) return null
+  return { x: Math.round((sx / count) * shot.scale), y: Math.round((sy / count) * shot.scale) }
+}
+
+/** A piece of the map around the marker, with the marker and the player's icon left out */
+export interface MapTemplate {
+  /** Shot width it was cut from (the map must be matched at the same scale) */
+  shotWidth: number
+  size: number
+  /** Grayscale, base64; 255 in `mask` = pixel counts */
+  gray: string
+  mask: string
+}
+
+export function cutMapTemplate(shot: GrayShot, screenX: number, screenY: number): MapTemplate | null {
+  const half = Math.round(shot.width / 24) // 40 px at 960
+  const size = half * 2 + 1
+  const cx = Math.round(screenX / shot.scale)
+  const cy = Math.round(screenY / shot.scale)
+  if (cx - half < 0 || cy - half < 0 || cx + half >= shot.width || cy + half >= shot.height) return null
+  const hole = Math.round(half * 0.4)
+  const gray = Buffer.alloc(size * size)
+  const mask = Buffer.alloc(size * size)
+  let used = 0
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (cy - half + y) * shot.width + (cx - half + x)
+      const t = y * size + x
+      gray[t] = shot.gray[i]
+      const inHole = (x - half) ** 2 + (y - half) ** 2 <= hole * hole
+      if (!inHole && !shot.marker[i]) {
+        mask[t] = 255
+        used++
+      }
+    }
+  }
+  if (used < size * size * 0.4) return null
+  return { shotWidth: shot.width, size, gray: gray.toString('base64'), mask: mask.toString('base64') }
+}
+
+function nccAt(img: Uint8Array, iw: number, tg: Uint8Array, tm: Uint8Array, ts: number, ox: number, oy: number, step: number): number {
+  let n = 0
+  let si = 0
+  let si2 = 0
+  let st = 0
+  let st2 = 0
+  let sit = 0
+  for (let y = 0; y < ts; y += step) {
+    const row = (oy + y) * iw + ox
+    for (let x = 0; x < ts; x += step) {
+      const t = y * ts + x
+      if (!tm[t]) continue
+      const a = img[row + x]
+      const b = tg[t]
+      n++
+      si += a
+      si2 += a * a
+      st += b
+      st2 += b * b
+      sit += a * b
+    }
+  }
+  if (n < 10) return -1
+  const cov = sit - (si * st) / n
+  const vi = si2 - (si * si) / n
+  const vt = st2 - (st * st) / n
+  if (vi <= 1 || vt <= 1) return -1
+  return cov / Math.sqrt(vi * vt)
+}
+
+/**
+ * Where the map piece is now (normalised cross-correlation, coarse then fine), as the screen point of
+ * its centre and how sure (0..1). The map has to be open at the same zoom it had when recorded.
+ */
+export function findMapTemplate(shot: GrayShot, tpl: MapTemplate): { x: number; y: number; score: number } | null {
+  if (shot.width !== tpl.shotWidth) return null
+  const tg = new Uint8Array(Buffer.from(tpl.gray, 'base64'))
+  const tm = new Uint8Array(Buffer.from(tpl.mask, 'base64'))
+  const ts = tpl.size
+  const maxX = shot.width - ts
+  const maxY = shot.height - ts
+  let best = { x: 0, y: 0, score: -1 }
+  // Coarse: every 4th position, every 3rd pixel
+  for (let oy = 0; oy <= maxY; oy += 4) {
+    for (let ox = 0; ox <= maxX; ox += 4) {
+      const s = nccAt(shot.gray, shot.width, tg, tm, ts, ox, oy, 3)
+      if (s > best.score) best = { x: ox, y: oy, score: s }
+    }
+  }
+  // Fine, around the best coarse spot
+  // (scores from the coarse pass used fewer pixels, so they don't compete with these)
+  const coarse = best
+  best = { x: coarse.x, y: coarse.y, score: -1 }
+  for (let oy = Math.max(0, coarse.y - 4); oy <= Math.min(maxY, coarse.y + 4); oy++) {
+    for (let ox = Math.max(0, coarse.x - 4); ox <= Math.min(maxX, coarse.x + 4); ox++) {
+      const s = nccAt(shot.gray, shot.width, tg, tm, ts, ox, oy, 1)
+      if (s > best.score) best = { x: ox, y: oy, score: s }
+    }
+  }
+  if (best.score < 0) return null
+  const half = (ts - 1) / 2
+  return { x: Math.round((best.x + half) * shot.scale), y: Math.round((best.y + half) * shot.scale), score: best.score }
+}
+
+/** Similarity of two strings, 0..1 (edit distance), accents and case ignored */
+export function similarity(a: string, b: string): number {
+  const s = normalizeText(a)
+  const t = normalizeText(b)
+  if (!s.length || !t.length) return 0
+  const prev = Array.from({ length: t.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= s.length; i++) {
+    let diag = prev[0]
+    prev[0] = i
+    for (let j = 1; j <= t.length; j++) {
+      const keep = prev[j]
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (s[i - 1] === t[j - 1] ? 0 : 1))
+      diag = keep
+    }
+  }
+  return 1 - prev[t.length] / Math.max(s.length, t.length)
+}
+
+/** The line closest to a name (OCR misreads letters: "ARL0NG PARK"), when close enough */
+export function findNameLike(lines: ScreenLine[] | null, name: string, min = 0.7): ScreenLine | null {
+  let best: ScreenLine | null = null
+  let score = min
+  for (const line of lines || []) {
+    const s = similarity(line.text, name)
+    if (s >= score) {
+      score = s
+      best = line
+    }
+  }
+  return best
+}

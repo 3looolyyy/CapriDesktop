@@ -15,7 +15,10 @@
 
 import { consciousnessService } from '../consciousness-service'
 import { fortniteInput } from './fortnite-input'
-import { findMarker, findOnScreen, findWords, headingDelta, readHeading, readText, screenSize, type Rect } from './fortnite-vision'
+import { app } from 'electron'
+import * as fs from 'fs'
+import * as path from 'path'
+import { cutMapTemplate, findMapTemplate, findMarker, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -23,6 +26,13 @@ class Stopped extends Error {}
 class Eliminated extends Error {}
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** What she measured on the map at the start point */
+interface MapReading {
+  template: MapTemplate | null
+  /** From the place's name to the marker, as a fraction of the screen height (when the name could be read) */
+  poiOffset: { x: number; y: number } | null
+}
 
 export type FortnitePhase = 'idle' | 'lobby' | 'bus' | 'glide' | 'anchor' | 'route' | 'leave' | 'watching' | 'recording'
 
@@ -39,7 +49,7 @@ class FortniteBot {
   private watchTimer: NodeJS.Timeout | null = null
   /** "Grabá un recorrido en X": waiting for F9 */
   private armed: { name: string; poi: string } | null = null
-  private recordingState: { name: string; poi: string; poiOffset: { x: number; y: number }; anchorHeading: number | null; marks: ChestMark[]; timer: NodeJS.Timeout } | null = null
+  private recordingState: { name: string; poi: string; map: MapReading; anchorHeading: number | null; marks: ChestMark[]; timer: NodeJS.Timeout } | null = null
   private recordBusy = false
 
   constructor() {
@@ -277,28 +287,81 @@ class FortniteBot {
   }
 
   private async markOnMap(route: FortniteRoute): Promise<boolean> {
-    if (!route.poi.trim()) return false
+    const template = route.recording ? loadRecordedRoute(route.recording)?.mapTemplate || null : null
+    if (!template && !route.poi.trim()) return false
     await this.tap(this.config.keys.map)
     await this.wait(1300)
-    const { w, h } = screenSize()
-    // The map sits in the middle of the screen; reading only there skips the side panels
-    const mapRegion: Rect = { x: Math.round(w * 0.2), y: 0, w: Math.round(w * 0.6), h }
-    let label = await findOnScreen([route.poi], mapRegion, this.lang)
-    if (!label) {
-      // OCR sometimes splits the name; try its longest word
-      const longest = route.poi.split(/\s+/).sort((a, b) => b.length - a.length)[0]
-      if (longest && longest.length >= 5) label = await findOnScreen([longest], mapRegion, this.lang)
+    let spot: { x: number; y: number } | null = null
+    // By picture first: the piece of map recorded around the start point
+    if (template) {
+      const shot = await grabGray(this.config.markerColor, template.shotWidth)
+      const found = shot ? findMapTemplate(shot, template) : null
+      console.log('[Fortnite] Map picture match:', found)
+      if (found && found.score >= 0.55) spot = found
+      else if (shot) this.saveDebug('map-bus', shot.jpeg, { found })
     }
-    if (label) {
-      const x = label.x + label.w / 2 + (route.poiOffset?.x || 0) * h
-      const y = label.y + label.h / 2 + (route.poiOffset?.y || 0) * h
+    // Then by the place's name
+    if (!spot && route.poi.trim()) {
+      const { h } = screenSize()
+      const label = await this.findPlaceName(route.poi)
+      if (label) spot = { x: label.x + label.w / 2 + (route.poiOffset?.x || 0) * h, y: label.y + label.h / 2 + (route.poiOffset?.y || 0) * h }
+    }
+    if (spot) {
       await this.ensureFocus()
-      await fortniteInput.click(x, y, this.config.mapMarkerButton)
+      await fortniteInput.click(spot.x, spot.y, this.config.mapMarkerButton)
       await this.wait(500)
     }
     await this.tap(this.config.keys.map)
     await this.wait(800)
-    return !!label
+    return !!spot
+  }
+
+  /** The place's name on the open map, allowing for OCR misreading a letter or two */
+  private async findPlaceName(poi: string): Promise<{ x: number; y: number; w: number; h: number } | null> {
+    const { w, h } = screenSize()
+    const mapRegion: Rect = { x: Math.round(w * 0.15), y: 0, w: Math.round(w * 0.7), h }
+    const lines = await readText(mapRegion, this.lang)
+    const hit = findWords(lines, [poi]) || findNameLike(lines, poi)
+    if (!hit) this.saveDebug('map-name', null, { poi, lines: (lines || []).map((l) => l.text) })
+    return hit
+  }
+
+  /** When something on screen couldn't be found: the picture and what she read, for looking at later */
+  private saveDebug(tag: string, jpeg: string | null, info: unknown): void {
+    try {
+      const dir = path.join(app.getPath('userData'), 'fortnite-debug')
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      if (jpeg) fs.writeFileSync(path.join(dir, `${stamp}-${tag}.jpg`), Buffer.from(jpeg, 'base64'))
+      fs.writeFileSync(path.join(dir, `${stamp}-${tag}.json`), JSON.stringify(info, null, 2), 'utf8')
+      console.log('[Fortnite] Debug saved in', dir)
+    } catch {}
+  }
+
+  /**
+   * Opens the map and measures the start point: a picture of the map around the marker, and how far
+   * the marker is from the place's name. Closes the map again.
+   */
+  private async measureMap(poi: string): Promise<MapReading> {
+    await fortniteInput.tap(this.config.keys.map)
+    await sleep(1400)
+    const reading: MapReading = { template: null, poiOffset: null }
+    const shot = await grabGray(this.config.markerColor)
+    const marker = shot ? markerOnMap(shot) : null
+    if (shot && marker) {
+      reading.template = cutMapTemplate(shot, marker.x, marker.y)
+      const label = poi ? await this.findPlaceName(poi) : null
+      if (label) {
+        const { h } = screenSize()
+        reading.poiOffset = { x: (marker.x - (label.x + label.w / 2)) / h, y: (marker.y - (label.y + label.h / 2)) / h }
+      }
+    }
+    // Always keep the map picture from a recording: if the replay can't find the spot, it's the first thing to look at
+    if (shot) this.saveDebug('map-record', shot.jpeg, { marker, template: !!reading.template, poiOffset: reading.poiOffset })
+    await fortniteInput.tap(this.config.keys.map)
+    await sleep(900)
+    console.log('[Fortnite] Map measured: picture', !!reading.template, 'name offset', reading.poiOffset)
+    return reading
   }
 
   /** Flies towards the marker: turn so it's in the middle, look down to dive, forward held */
@@ -618,32 +681,10 @@ class FortniteBot {
         return
       }
       this.speak(this.es ? '[focused] Un segundo, no toques nada: miro el mapa y la brújula.' : "[focused] One second, don't touch anything: checking the map and compass.")
-      // Where the marker is, measured from the place's name on the map
-      await fortniteInput.tap(this.config.keys.map)
-      await sleep(1400)
+      // Where the start point is on the map. If it can't be measured now, it's tried again at the
+      // end: the recording itself never waits on the map
+      const map = await this.measureMap(armed.poi)
       const { w, h } = screenSize()
-      const mapRegion: Rect = { x: Math.round(w * 0.2), y: 0, w: Math.round(w * 0.6), h }
-      let label = await findOnScreen([armed.poi], mapRegion, this.lang)
-      if (!label) {
-        const longest = armed.poi.split(/\s+/).sort((a, b) => b.length - a.length)[0]
-        if (longest && longest.length >= 4) label = await findOnScreen([longest], mapRegion, this.lang)
-      }
-      const onMap = await findMarker(this.config.markerColor, this.lang, false)
-      await fortniteInput.tap(this.config.keys.map)
-      await sleep(900)
-      if (!label || !onMap) {
-        this.speak(
-          !label
-            ? this.es
-              ? `[curious] No encontré "${armed.poi}" en el mapa. Fijate que el nombre sea igual al del mapa y apretá F9 de nuevo.`
-              : `[curious] I couldn't find "${armed.poi}" on the map. Check the name matches the map and press F9 again.`
-            : this.es
-              ? '[curious] No vi tu marcador en el mapa. Ponelo y apretá F9 de nuevo.'
-              : "[curious] I couldn't see your marker on the map. Place it and press F9 again."
-        )
-        return
-      }
-      const poiOffset = { x: (onMap.x - (label.x + label.w / 2)) / h, y: (onMap.y - (label.y + label.h / 2)) / h }
       await this.levelCamera()
       const anchorHeading = await readHeading(this.config.compassRegion, this.lang)
       if (!(await fortniteInput.recordStart())) {
@@ -672,11 +713,11 @@ class FortniteBot {
           busy = false
         }
       }, 200)
-      this.recordingState = { name: armed.name, poi: armed.poi, poiOffset, anchorHeading, marks, timer }
+      this.recordingState = { name: armed.name, poi: armed.poi, map, anchorHeading, marks, timer }
       this.speak(
         this.es
-          ? `[excited] Grabando${anchorHeading == null ? ' (no pude leer la brújula, voy a arrancar mirando para donde caiga)' : ''}. Hacé tu recorrido y abrí los cofres. F9 para terminar.`
-          : `[excited] Recording${anchorHeading == null ? " (I couldn't read the compass)" : ''}. Run your route and open the chests. F9 to finish.`
+          ? `[excited] Grabando. Hacé tu recorrido y abrí los cofres. F9 para terminar.`
+          : `[excited] Recording. Run your route and open the chests. F9 to finish.`
       )
     } finally {
       this.recordBusy = false
@@ -697,20 +738,30 @@ class FortniteBot {
         this.speak(this.es ? '[sad] La grabación quedó vacía. Probemos de nuevo.' : "[sad] The recording came out empty. Let's try again.")
         return
       }
-      const recorded = buildRecordedRoute(data, state.marks, state.anchorHeading, this.config.keys.interact)
+      // The map couldn't be measured at the start: the marker is still there, try again now
+      let map = state.map
+      if (!map.template && !map.poiOffset && (await fortniteInput.foreground()).toLowerCase() === this.config.processName.toLowerCase()) {
+        map = await this.measureMap(state.poi)
+      }
+      const recorded = buildRecordedRoute(data, state.marks, state.anchorHeading, this.config.keys.interact, map.template)
       const file = saveRecordedRoute(state.name, recorded)
       const config = loadFortniteConfig()
-      const route: FortniteRoute = { name: state.name, poi: state.poi, poiOffset: state.poiOffset, recording: file }
+      const route: FortniteRoute = { name: state.name, poi: state.poi, poiOffset: map.poiOffset || undefined, recording: file }
       config.routes = [...config.routes.filter((r) => r.name.toLowerCase() !== state.name.toLowerCase()), route]
       config.activeRoute = state.name
       saveFortniteConfig(config)
       this.config = config
       const chests = recorded.segments.filter((s) => s.chest).length
       const secs = Math.round(recorded.durationMs / 1000)
+      const lost = !map.template && !map.poiOffset
+      const compass = state.anchorHeading == null
+      const warnings = this.es
+        ? `${lost ? ' Ojo: no pude ubicar el punto en el mapa, así que voy a caer cerca y buscar el marcador como pueda.' : ''}${compass ? ' Tampoco pude leer la brújula.' : ''}`
+        : `${lost ? " Heads up: I couldn't place the start point on the map." : ''}${compass ? " I couldn't read the compass either." : ''}`
       this.speak(
         this.es
-          ? `[happy] Listo, guardé "${state.name}": ${secs} segundos y ${chests} ${chests === 1 ? 'cofre' : 'cofres'}. Decime "jugá Fortnite" y lo hago yo.`
-          : `[happy] Saved "${state.name}": ${secs} seconds and ${chests} ${chests === 1 ? 'chest' : 'chests'}. Say "play Fortnite" and I'll run it.`
+          ? `[happy] Listo, guardé "${state.name}": ${secs} segundos y ${chests} ${chests === 1 ? 'cofre' : 'cofres'}.${warnings} Decime "jugá Fortnite" y lo hago yo.`
+          : `[happy] Saved "${state.name}": ${secs} seconds and ${chests} ${chests === 1 ? 'chest' : 'chests'}.${warnings} Say "play Fortnite" and I'll run it.`
       )
     } finally {
       this.recordBusy = false
