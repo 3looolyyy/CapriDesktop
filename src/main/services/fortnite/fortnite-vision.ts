@@ -192,6 +192,8 @@ export interface GrayShot {
   scale: number
   gray: Uint8Array
   marker: Uint8Array
+  /** Colour, RGB per pixel */
+  rgb: Uint8Array
   jpeg: string
 }
 
@@ -205,18 +207,22 @@ export async function grabGray(color: { r: number; g: number; b: number; toleran
   const n = size.width * size.height
   const gray = new Uint8Array(n)
   const marker = new Uint8Array(n)
+  const rgb = new Uint8Array(n * 3)
   const tol2 = color.tolerance * color.tolerance
   for (let i = 0; i < n; i++) {
     const b = bgra[i * 4]
     const g = bgra[i * 4 + 1]
     const r = bgra[i * 4 + 2]
     gray[i] = (r * 77 + g * 150 + b * 29) >> 8
+    rgb[i * 3] = r
+    rgb[i * 3 + 1] = g
+    rgb[i * 3 + 2] = b
     const dr = r - color.r
     const dg = g - color.g
     const db = b - color.b
     if (dr * dr + dg * dg + db * db <= tol2) marker[i] = 1
   }
-  return { width: size.width, height: size.height, scale: w / size.width, gray, marker, jpeg: look.jpeg }
+  return { width: size.width, height: size.height, scale: w / size.width, gray, marker, rgb, jpeg: look.jpeg }
 }
 
 /** Centre of the marker's colour inside the map (the middle of the screen), screen coordinates */
@@ -349,9 +355,54 @@ function nccAt(img: Uint8Array, iw: number, tg: Uint8Array, tm: Uint8Array, ts: 
  */
 export function findMapTemplate(shot: GrayShot, tpl: MapTemplate): { x: number; y: number; score: number } | null {
   if (shot.width !== tpl.shotWidth) return null
+  return matchAt(shot, new Uint8Array(Buffer.from(tpl.gray, 'base64')), new Uint8Array(Buffer.from(tpl.mask, 'base64')), tpl.size)
+}
+
+/** The template resized to `size` (bilinear for the picture, nearest for the mask) */
+function resizeTemplate(tg: Uint8Array, tm: Uint8Array, ts: number, size: number): { g: Uint8Array; m: Uint8Array } {
+  const g = new Uint8Array(size * size)
+  const m = new Uint8Array(size * size)
+  const k = (ts - 1) / Math.max(1, size - 1)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const fx = x * k
+      const fy = y * k
+      const x0 = Math.floor(fx)
+      const y0 = Math.floor(fy)
+      const x1 = Math.min(ts - 1, x0 + 1)
+      const y1 = Math.min(ts - 1, y0 + 1)
+      const ax = fx - x0
+      const ay = fy - y0
+      const top = tg[y0 * ts + x0] * (1 - ax) + tg[y0 * ts + x1] * ax
+      const bottom = tg[y1 * ts + x0] * (1 - ax) + tg[y1 * ts + x1] * ax
+      g[y * size + x] = Math.round(top * (1 - ay) + bottom * ay)
+      m[y * size + x] = tm[Math.round(fy) * ts + Math.round(fx)]
+    }
+  }
+  return { g, m }
+}
+
+/**
+ * The template at any map zoom: tried from a quarter to one and a half times its size, the best
+ * score wins. The game doesn't always open the map at the same zoom, so the size can't be trusted.
+ */
+export function findMapTemplateAnyZoom(shot: GrayShot, tpl: MapTemplate): { x: number; y: number; score: number; zoom: number } | null {
   const tg = new Uint8Array(Buffer.from(tpl.gray, 'base64'))
   const tm = new Uint8Array(Buffer.from(tpl.mask, 'base64'))
-  const ts = tpl.size
+  // A template cut from a shot of another width is first brought to this shot's pixels
+  const base = shot.width / tpl.shotWidth
+  let best: { x: number; y: number; score: number; zoom: number } | null = null
+  for (let zoom = 0.25; zoom <= 1.5; zoom *= 1.07) {
+    const size = Math.round(tpl.size * zoom * base) | 1
+    if (size < 15 || size >= Math.min(shot.width, shot.height)) continue
+    const { g, m } = resizeTemplate(tg, tm, tpl.size, size)
+    const found = matchAt(shot, g, m, size)
+    if (found && (!best || found.score > best.score)) best = { ...found, zoom }
+  }
+  return best
+}
+
+function matchAt(shot: GrayShot, tg: Uint8Array, tm: Uint8Array, ts: number): { x: number; y: number; score: number } | null {
   const maxX = shot.width - ts
   const maxY = shot.height - ts
   let best = { x: 0, y: 0, score: -1 }
@@ -440,4 +491,44 @@ export function markerPixelsNear(shot: GrayShot, x: number, y: number, radius: n
     }
   }
   return n
+}
+
+/** How many pixels changed clearly between two shots within `radius` screen pixels of a point */
+export function changedPixelsNear(before: GrayShot, after: GrayShot, x: number, y: number, radius: number): number {
+  if (before.width !== after.width || before.height !== after.height) return 0
+  const cx = x / after.scale
+  const cy = y / after.scale
+  const r = radius / after.scale
+  let n = 0
+  for (let py = Math.max(0, Math.floor(cy - r)); py <= Math.min(after.height - 1, Math.ceil(cy + r)); py++) {
+    for (let px = Math.max(0, Math.floor(cx - r)); px <= Math.min(after.width - 1, Math.ceil(cx + r)); px++) {
+      const i = py * after.width + px
+      if ((px - cx) ** 2 + (py - cy) ** 2 <= r * r && Math.abs(after.gray[i] - before.gray[i]) > 45) n++
+    }
+  }
+  return n
+}
+
+/**
+ * The colour of what appeared around a point between two shots (the marker just placed): the
+ * average of the changed pixels, the brightest half, so the map behind it doesn't tint it.
+ */
+export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: number, radius: number): { r: number; g: number; b: number } | null {
+  if (before.width !== after.width || before.height !== after.height) return null
+  const cx = x / after.scale
+  const cy = y / after.scale
+  const rr = radius / after.scale
+  const px: { r: number; g: number; b: number; v: number }[] = []
+  for (let py = Math.max(0, Math.floor(cy - rr)); py <= Math.min(after.height - 1, Math.ceil(cy + rr)); py++) {
+    for (let qx = Math.max(0, Math.floor(cx - rr)); qx <= Math.min(after.width - 1, Math.ceil(cx + rr)); qx++) {
+      const i = py * after.width + qx
+      if ((qx - cx) ** 2 + (py - cy) ** 2 > rr * rr || Math.abs(after.gray[i] - before.gray[i]) <= 45) continue
+      px.push({ r: after.rgb[i * 3], g: after.rgb[i * 3 + 1], b: after.rgb[i * 3 + 2], v: after.gray[i] })
+    }
+  }
+  if (px.length < 8) return null
+  px.sort((a, b) => b.v - a.v)
+  const top = px.slice(0, Math.max(4, Math.floor(px.length / 2)))
+  const avg = (k: 'r' | 'g' | 'b'): number => Math.round(top.reduce((s, p) => s + p[k], 0) / top.length)
+  return { r: avg('r'), g: avg('g'), b: avg('b') }
 }

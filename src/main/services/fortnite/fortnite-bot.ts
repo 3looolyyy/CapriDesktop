@@ -18,7 +18,7 @@ import { fortniteInput } from './fortnite-input'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplate, findMarker, findMover, mapBearing, markerPixelsNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMover, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -55,6 +55,8 @@ class FortniteBot {
   private jumpBearing: number | null = null
   /** The marker really went on the map this match (checked on screen) */
   private markerPlaced = false
+  /** This match's marker colour, taken from the map when she placed it (it changes from match to match) */
+  private matchMarkerColor: { r: number; g: number; b: number; tolerance: number } | null = null
 
   constructor() {
     fortniteInput.onAbort(() => {
@@ -274,6 +276,7 @@ class FortniteBot {
   private async bus(route: FortniteRoute): Promise<void> {
     this.phase = 'bus'
     this.jumpBearing = null
+    this.matchMarkerColor = null
     await this.wait(1500)
     await this.tap(this.config.keys.map)
     await this.wait(1300)
@@ -317,9 +320,10 @@ class FortniteBot {
         if (d < best) {
           best = d
           rising = 0
-        } else if (d > best + w * 0.004) rising++
+        } else if (d > best + w * 0.012) rising++
+        else rising = 0
         // Closest it gets: it was coming nearer and now it's moving away (or it's right over it)
-        if (track.length >= 3 && (rising >= 2 || d < w * 0.03)) break
+        if (track.length >= 4 && (rising >= 3 || d < w * 0.03)) break
       }
       if (last) this.jumpBearing = mapBearing(last, target)
       this.log('Bus track:', track.slice(-6), 'jump bearing', this.jumpBearing, 'marker placed', this.markerPlaced)
@@ -351,9 +355,9 @@ class FortniteBot {
     // By picture first: the piece of map recorded around the start point
     if (template) {
       const shot = await grabGray(this.config.markerColor, template.shotWidth)
-      const found = shot ? findMapTemplate(shot, template) : null
+      const found = shot ? findMapTemplateAnyZoom(shot, template) : null
       this.log('Map picture match:', found)
-      if (found && found.score >= 0.55) spot = found
+      if (found && found.score >= 0.7) spot = found
       else if (shot) this.saveDebug('map-bus', shot.jpeg, { found })
     }
     // Then by the place's name
@@ -379,6 +383,7 @@ class FortniteBot {
       { button: other, nudge: true, hold: 220 }
     ]
     for (const [i, t] of tries.entries()) {
+      const before = await grabGray(this.config.markerColor)
       await this.ensureFocus()
       if (t.nudge) {
         await fortniteInput.click(spot.x, spot.y, t.button) // puts the pointer there (and clicks once)
@@ -394,9 +399,13 @@ class FortniteBot {
       }
       await this.wait(700)
       const shot = await grabGray(this.config.markerColor)
-      const near = shot ? markerPixelsNear(shot, spot.x, spot.y, w * 0.025) : 0
+      // Its colour changes from match to match (blue, white...): what changed around the spot is the marker
+      const near = shot && before ? changedPixelsNear(before, shot, spot.x, spot.y, w * 0.02) : 0
       this.log('Marker try', i + 1, t, 'marker pixels near the spot:', near)
-      if (near >= 6) {
+      if (near >= 12) {
+        const colour = shot && before ? newColourNear(before, shot, spot.x, spot.y, w * 0.02) : null
+        if (colour) this.matchMarkerColor = { ...colour, tolerance: this.config.markerColor.tolerance }
+        this.log('Marker colour this match:', this.matchMarkerColor)
         if (t.button !== this.config.mapMarkerButton) this.log('The marker goes with the', t.button, 'button here')
         return true
       }
@@ -480,7 +489,7 @@ class FortniteBot {
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
         // Only a sighting with its metres next to it is the marker: water and sky can share its colour
-        const seen = this.markerPlaced ? await findMarker(this.config.markerColor, this.lang) : null
+        const seen = this.markerPlaced ? await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang) : null
         const marker = seen && seen.distance != null ? seen : null
         if (marker) {
           lostSince = 0
@@ -676,7 +685,7 @@ class FortniteBot {
     let lost = 0
     try {
       while (Date.now() - started < 60_000) {
-        const seen = await findMarker(this.config.markerColor, this.lang)
+        const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
         // With its metres next to it, or it's water of the same colour
         const marker = seen && seen.distance != null ? seen : null
         if (!marker) {
@@ -789,7 +798,7 @@ class FortniteBot {
         this.speak(this.es ? '[curious] Apretá F9 con Fortnite adelante.' : '[curious] Press F9 with Fortnite in front.')
         return
       }
-      const here = await findMarker(this.config.markerColor, this.lang)
+      const here = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
       if (here?.distance != null && here.distance > 3) {
         this.speak(
           this.es
