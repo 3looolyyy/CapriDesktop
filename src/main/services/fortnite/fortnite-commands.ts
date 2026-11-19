@@ -22,6 +22,8 @@ const WATCH = /cont[aá](?:me)?\s+(?:mis|los)\s+cofres|cont[aá]\s+(?:los\s+)?co
 const STOP_WATCH = /dej[aá]\s+de\s+contar|stop\s+counting/i
 const CALIBRATE = /calibr[aá]|calibrate/i
 const ROUTES = /(?:qu[eé]|cu[aá]les)\s+recorridos|which\s+routes|what\s+routes|list\s+(?:the\s+)?routes/i
+const RECORD = /(?:grab[aá](?:me|r)?|record)\s+(?:un\s+|una\s+|el\s+|la\s+|mi\s+|a\s+|my\s+|the\s+)?(?:nuevo\s+|new\s+)?(?:recorrido|ruta|route|macro)(?:\s+(?:en|de|at|in|on)\s+(.+?))?[.!?¡¿]*$/i
+const CANCEL_RECORD = /cancel[aá]\s+(?:la\s+)?grabaci[oó]n|no\s+grabes|cancel\s+(?:the\s+)?recording/i
 const ROUTE_NAME = /(?:\ben\b|\bat\b|\brecorrido\s+(?:de\s+)?|\broute\s+)\s*([\p{L}\d' ]{3,40})$/iu
 
 const NUMBERS: Record<string, number> = { un: 1, uno: 1, una: 1, a: 1, one: 1, dos: 2, two: 2, tres: 3, three: 3, cuatro: 4, four: 4, cinco: 5, five: 5 }
@@ -56,6 +58,41 @@ export async function handleFortniteCommand(text: string): Promise<{ handled: bo
   const s = es()
 
   if (HOW_MANY.test(t) && (mentions || CHEST.test(t))) return { handled: true, reply: countLine() }
+
+  // "Grabá un recorrido en Brutal Bastion": the next F9 records what the player does
+  if (CANCEL_RECORD.test(t) || (STOP.test(t) && (fortniteBot.recordingArmed || fortniteBot.isRecording))) {
+    if (!fortniteBot.recordingArmed && !fortniteBot.isRecording) return { handled: false }
+    fortniteBot.cancelRecording()
+    return { handled: true, reply: s ? '[happy] Listo, no grabo nada.' : "[happy] Okay, I won't record anything." }
+  }
+  const record = t.match(RECORD)
+  if (record) {
+    const poi = (record[1] || '').replace(FORTNITE, '').replace(/\s+/g, ' ').trim()
+    if (!poi) {
+      return {
+        handled: true,
+        reply: s
+          ? '[curious] Decime en qué lugar, con el nombre como sale en el mapa: "grabá un recorrido en ..."'
+          : '[curious] Tell me where, with the name as the map shows it: "record a route at ..."'
+      }
+    }
+    const res = await fortniteBot.armRecording(poi)
+    if (!res.ok) {
+      const why =
+        res.reason === 'busy'
+          ? s ? 'estoy jugando; decime "pará" primero' : 'I am playing; tell me to stop first'
+          : res.reason === 'windows'
+            ? s ? 'esto anda solo en Windows' : 'this only works on Windows'
+            : s ? 'no pude tomar el teclado y el mouse' : "I couldn't take the keyboard and mouse"
+      return { handled: true, reply: s ? `[sad] No puedo grabar: ${why}.` : `[sad] I can't record: ${why}.` }
+    }
+    return {
+      handled: true,
+      reply: s
+        ? `[excited] Dale. En la partida poné el marcador justo donde arranca tu recorrido en ${poi}, parate encima hasta que marque 0 m, mirá para donde empezás y apretá F9. Hacé el recorrido abriendo los cofres y apretá F9 de nuevo para terminar.`
+        : `[excited] Sure. In the match, put the marker right where your route starts at ${poi}, stand on it until it reads 0 m, face where you start and press F9. Run the route opening the chests, then press F9 again to finish.`
+    }
+  }
 
   if (RESET.test(t) && (mentions || CHEST.test(t) || /contador|counter/i.test(t))) {
     fortniteBot.resetChests()

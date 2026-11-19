@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from '../hidden-process'
 import { scriptPath } from '../app-paths'
 
-type Reply = { id?: number; ok?: boolean; fg?: string; held?: boolean; error?: string; abort?: boolean; ready?: boolean }
+type Reply = { id?: number; ok?: boolean; fg?: string; held?: boolean; t?: number; data?: string; error?: string; abort?: boolean; hotkey?: string; ready?: boolean }
 
 const REQUEST_TIMEOUT_MS = 6000
 const START_TIMEOUT_MS = 20000
@@ -19,9 +19,15 @@ class FortniteInput {
   private nextId = 1
   private pending = new Map<number, (reply: Reply | null) => void>()
   private abortListener: () => void = () => {}
+  private hotkeyListener: (key: string) => void = () => {}
 
   public onAbort(fn: () => void): void {
     this.abortListener = fn
+  }
+
+  /** F9 (start/stop a recording), from anywhere, while the worker is open */
+  public onHotkey(fn: (key: string) => void): void {
+    this.hotkeyListener = fn
   }
 
   private start(): Promise<boolean> {
@@ -70,6 +76,10 @@ class FortniteInput {
             this.abortListener()
             continue
           }
+          if (msg.hotkey) {
+            this.hotkeyListener(msg.hotkey)
+            continue
+          }
           const done = this.pending.get(Number(msg.id))
           if (!done) continue
           this.pending.delete(Number(msg.id))
@@ -108,14 +118,17 @@ class FortniteInput {
     }
   }
 
-  private async send(req: Record<string, unknown>): Promise<Reply | null> {
+  /** timeoutMs 0 = wait as long as it takes (a playback) */
+  private async send(req: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Reply | null> {
     if (!(await this.start()) || !this.worker) return null
     const child = this.worker
     const id = this.nextId++
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        if (this.pending.delete(id)) resolve(null)
-      }, REQUEST_TIMEOUT_MS)
+      const timer = timeoutMs
+        ? setTimeout(() => {
+            if (this.pending.delete(id)) resolve(null)
+          }, timeoutMs)
+        : undefined
       this.pending.set(id, (reply) => {
         clearTimeout(timer)
         resolve(reply)
@@ -162,6 +175,33 @@ class FortniteInput {
   /** Is the player holding that key right now */
   public async isHeld(key: string): Promise<boolean> {
     return !!(await this.send({ op: 'held', key }))?.held
+  }
+
+  /** Starts recording what the player does (keys, mouse, wheel), from real devices only */
+  public async recordStart(): Promise<boolean> {
+    return !!(await this.send({ op: 'recStart' }, 10000))?.ok
+  }
+
+  /** Milliseconds since the recording started, -1 when not recording */
+  public async recordTime(): Promise<number> {
+    const t = (await this.send({ op: 'recTime' }))?.t
+    return typeof t === 'number' ? t : -1
+  }
+
+  /** Ends the recording: the events, "t,K,scan,1;t,M,dx,dy;..." */
+  public async recordStop(): Promise<string | null> {
+    const reply = await this.send({ op: 'recStop' }, 20000)
+    return reply?.ok ? reply.data || '' : null
+  }
+
+  /** Plays a recording with its timing; only into `processName`'s window. True when it ran to the end */
+  public async play(data: string, processName: string): Promise<boolean> {
+    if (!data) return true
+    return !!(await this.send({ op: 'play', data, process: processName }, 0))?.ok
+  }
+
+  public async playStop(): Promise<void> {
+    await this.send({ op: 'playStop' })
   }
 
   public async foreground(): Promise<string> {

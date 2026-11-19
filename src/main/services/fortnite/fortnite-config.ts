@@ -25,7 +25,10 @@ export interface FortniteRoute {
   /** Nudge from the label to the real landing spot, as a fraction of the map's height (+x right, +y down) */
   poiOffset?: { x: number; y: number }
   note?: string
-  steps: RouteStep[]
+  /** Steps written by hand (used when there is no recording) */
+  steps?: RouteStep[]
+  /** A recording of the player doing the route (file in userData/fortnite-routes) */
+  recording?: string
 }
 
 export interface FortniteConfig {
@@ -36,6 +39,10 @@ export interface FortniteConfig {
   countsPerDegree: number
   markerColor: { r: number; g: number; b: number; tolerance: number }
   words: { play: string[]; bus: string[]; leave: string[]; confirm: string[]; eliminated: string[]; chest: string[]; goal: string[] }
+  /** Compass bar, as fractions of the screen */
+  compassRegion: { x: number; y: number; w: number; h: number }
+  /** Metres from the marker that count as standing on the start of a recorded route */
+  anchorDistance: number
   busJumpDistance: number
   busMaxMs: number
   arriveDistance: number
@@ -69,7 +76,7 @@ export function loadFortniteConfig(): FortniteConfig {
   try {
     const mine = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<FortniteConfig>
     // Settings added in later versions take the bundled value until the user sets them
-    return { ...bundled, ...mine, keys: { ...bundled.keys, ...mine.keys }, words: { ...bundled.words, ...mine.words }, markerColor: { ...bundled.markerColor, ...mine.markerColor } }
+    return { ...bundled, ...mine, keys: { ...bundled.keys, ...mine.keys }, words: { ...bundled.words, ...mine.words }, markerColor: { ...bundled.markerColor, ...mine.markerColor }, compassRegion: { ...bundled.compassRegion, ...mine.compassRegion } }
   } catch (err) {
     console.warn('[Fortnite] fortnite-config.json is not valid JSON, using the defaults:', (err as Error).message)
     return bundled
@@ -99,4 +106,10 @@ export function saveFortniteStats(stats: FortniteStats): void {
   } catch (err) {
     console.warn('[Fortnite] Could not save the chest count:', (err as Error).message)
   }
+}
+
+export function routesDir(): string {
+  const dir = dataFile('fortnite-routes')
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+  return dir
 }

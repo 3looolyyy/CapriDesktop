@@ -114,3 +114,73 @@ export async function findMarker(color: { r: number; g: number; b: number; toler
   }
   return { x, y, distance }
 }
+
+// ---------- compass ----------
+
+const CARDINALS: Record<string, number> = {
+  n: 0, ne: 45, e: 90, se: 135, s: 180, so: 225, sw: 225, o: 270, w: 270, no: 315, nw: 315
+}
+
+/** Where the compass bar sits, as fractions of the screen (top middle by default) */
+export interface CompassRegion {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * Which way the camera looks, in degrees (0 = north, 90 = east), read off the compass bar: every
+ * label it can read (N, NE, 15, 30...) gives a bearing at a pixel, and a straight line through them
+ * says the bearing at the middle of the screen. Null when fewer than two labels could be read.
+ */
+export async function readHeading(region: CompassRegion, lang?: string): Promise<number | null> {
+  const { w, h } = screenSize()
+  const box: Rect = { x: Math.round(w * region.x), y: Math.round(h * region.y), w: Math.round(w * region.w), h: Math.round(h * region.h) }
+  const lines = await readText(box, lang)
+  if (!lines) return null
+  // OCR may glue labels into one line ("N 15 30"): split it, spreading the boxes evenly
+  const marks: { x: number; deg: number }[] = []
+  for (const line of lines) {
+    const tokens = line.text.trim().split(/\s+/).filter(Boolean)
+    tokens.forEach((token, i) => {
+      const t = token.toLowerCase().replace(/[^a-z0-9]/g, '')
+      let deg: number | null = null
+      if (t in CARDINALS) deg = CARDINALS[t]
+      else if (/^\d{1,3}$/.test(t) && Number(t) < 360 && Number(t) % 5 === 0) deg = Number(t)
+      if (deg == null) return
+      marks.push({ x: line.x + (line.w * (i + 0.5)) / tokens.length, deg })
+    })
+  }
+  if (marks.length < 2) return null
+  marks.sort((a, b) => a.x - b.x)
+  // Bearings grow to the right; unwrap past 360 so the line is straight
+  const unwrapped = [marks[0].deg]
+  for (let i = 1; i < marks.length; i++) {
+    let d = marks[i].deg
+    while (d < unwrapped[i - 1]) d += 360
+    unwrapped.push(d)
+  }
+  // Least squares: deg = a + b * x
+  const n = marks.length
+  const mx = marks.reduce((s, m) => s + m.x, 0) / n
+  const my = unwrapped.reduce((s, d) => s + d, 0) / n
+  let num = 0
+  let den = 0
+  marks.forEach((m, i) => {
+    num += (m.x - mx) * (unwrapped[i] - my)
+    den += (m.x - mx) * (m.x - mx)
+  })
+  if (!den) return null
+  const b = num / den
+  // A misread throws the slope off; a compass bar shows somewhere between ~20 and ~200 degrees
+  const span = Math.abs(b) * box.w
+  if (b <= 0 || span < 20 || span > 400) return null
+  const heading = my + b * (w / 2 - mx)
+  return ((heading % 360) + 360) % 360
+}
+
+/** Shortest turn from one bearing to another, -180..180 (+ = to the right) */
+export function headingDelta(from: number, to: number): number {
+  return ((((to - from) % 360) + 540) % 360) - 180
+}

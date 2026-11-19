@@ -1,18 +1,27 @@
 # Capri's hands for Fortnite: one PowerShell that stays open and turns one JSON line into keyboard
 # and mouse input (SendInput with scan codes, which games read; virtual keys alone are ignored by
-# most of them).
+# most of them). It also records what the player does (Raw Input, the same thing the game reads)
+# and plays it back with the same timing.
 #
 # In  (stdin, one JSON per line):
-#   { id, op: "key",     key: "w", down: true|false }        press or release a key
-#   { id, op: "tap",     key: "e", ms: 80 }                   press, wait, release
-#   { id, op: "move",    dx: 120, dy: 0, steps: 6 }           relative mouse move (turns the camera)
-#   { id, op: "button",  button: "left"|"right", down: true|false }
-#   { id, op: "click",   button: "left"|"right", x: 100, y: 200 }   pointer to a screen point, click
-#   { id, op: "release" }                                     lets go of every key and button held
-#   { id, op: "focus",   process: "FortniteClient-Win64-Shipping" }
-#   { id, op: "fg" }                                          process name of the window in front
-#   { id, op: "held",    key: "e" }                           is the player holding that key now
-# Out (stdout, one JSON per line): { id, ok, fg? } and, any time, { abort: true } when F8 is pressed
+#   { id, op: "key",      key: "w", down: true|false }        press or release a key ("#18" = scan code 18)
+#   { id, op: "tap",      key: "e", ms: 80 }                   press, wait, release
+#   { id, op: "move",     dx: 120, dy: 0, steps: 6 }           relative mouse move (turns the camera)
+#   { id, op: "button",   button: "left"|"right", down: true|false }
+#   { id, op: "click",    button: "left"|"right", x: 100, y: 200 }   pointer to a screen point, click
+#   { id, op: "release" }                                      lets go of every key and button held
+#   { id, op: "focus",    process: "FortniteClient-Win64-Shipping" }
+#   { id, op: "fg" }                                           process name of the window in front
+#   { id, op: "held",     key: "e" }                           is the player holding that key now
+#   { id, op: "recStart" } / { id, op: "recTime" } / { id, op: "recStop" }   record the player
+#   { id, op: "play",     data: "...", process: "..." }       plays a recording; answers when it ends
+#   { id, op: "playStop" }                                     cuts a playback short
+#
+# Recordings are one string, events split by ";":  t,K,scan,1|0  t,M,dx,dy  t,B,l|r,1|0  t,W,delta
+# (t = ms since the start; scan codes with 0xE000 set are extended keys)
+#
+# Out (stdout, one JSON per line): { id, ok, ... } and, any time, { abort: true } on F8 and
+# { hotkey: "f9" } on F9.
 
 $ErrorActionPreference = 'Stop'
 
@@ -20,8 +29,11 @@ $code = @"
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 public static class CapriFortniteInput {
     [StructLayout(LayoutKind.Sequential)]
@@ -32,6 +44,10 @@ public static class CapriFortniteInput {
     struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
     [StructLayout(LayoutKind.Sequential)]
     struct INPUT { public uint type; public INPUTUNION u; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWINPUTDEVICE { public ushort usUsagePage; public ushort usUsage; public uint dwFlags; public IntPtr hwndTarget; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct RAWINPUTHEADER { public uint dwType; public uint dwSize; public IntPtr hDevice; public IntPtr wParam; }
 
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -42,39 +58,54 @@ public static class CapriFortniteInput {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+    [DllImport("user32.dll")] static extern uint GetRawInputData(IntPtr hRawInput, uint command, IntPtr data, ref uint size, uint headerSize);
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
 
     const uint INPUT_MOUSE = 0, INPUT_KEYBOARD = 1;
     const uint KEYEVENTF_EXTENDEDKEY = 0x1, KEYEVENTF_KEYUP = 0x2, KEYEVENTF_SCANCODE = 0x8;
-    const uint MOUSEEVENTF_MOVE = 0x1, LEFTDOWN = 0x2, LEFTUP = 0x4, RIGHTDOWN = 0x8, RIGHTUP = 0x10;
+    const uint MOUSEEVENTF_MOVE = 0x1, LEFTDOWN = 0x2, LEFTUP = 0x4, RIGHTDOWN = 0x8, RIGHTUP = 0x10, WHEEL = 0x800;
 
-    // Set-1 scan codes; the high byte 0xE0 marks an extended key
+    // Set-1 scan codes; 0xE000 marks an extended key
     static readonly Dictionary<string, int> Scan = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) {
         {"esc",0x01},{"1",0x02},{"2",0x03},{"3",0x04},{"4",0x05},{"5",0x06},{"6",0x07},{"7",0x08},{"8",0x09},{"9",0x0A},{"0",0x0B},
         {"tab",0x0F},{"q",0x10},{"w",0x11},{"e",0x12},{"r",0x13},{"t",0x14},{"y",0x15},{"u",0x16},{"i",0x17},{"o",0x18},{"p",0x19},
         {"enter",0x1C},{"ctrl",0x1D},{"a",0x1E},{"s",0x1F},{"d",0x20},{"f",0x21},{"g",0x22},{"h",0x23},{"j",0x24},{"k",0x25},{"l",0x26},
         {"shift",0x2A},{"z",0x2C},{"x",0x2D},{"c",0x2E},{"v",0x2F},{"b",0x30},{"n",0x31},{"m",0x32},{"alt",0x38},{"space",0x39},
-        {"capslock",0x3A},{"f1",0x3B},{"f2",0x3C},{"f3",0x3D},{"f4",0x3E},{"f5",0x3F},{"f6",0x40},{"f7",0x41},{"f9",0x43},{"f10",0x44},
+        {"capslock",0x3A},{"f1",0x3B},{"f2",0x3C},{"f3",0x3D},{"f4",0x3E},{"f5",0x3F},{"f6",0x40},{"f7",0x41},{"f10",0x44},
         {"up",0xE048},{"left",0xE04B},{"right",0xE04D},{"down",0xE050}
     };
+    const int SCAN_F8 = 0x42, SCAN_F9 = 0x43;
 
-    static readonly HashSet<string> held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<int> held = new HashSet<int>();
     static bool leftHeld, rightHeld;
     public static readonly object OutLock = new object();
+
+    public static void WriteLine(string json) {
+        lock (OutLock) { Console.Out.WriteLine(json); Console.Out.Flush(); }
+    }
 
     static void Send(INPUT input) {
         SendInput(1, new INPUT[] { input }, Marshal.SizeOf(typeof(INPUT)));
     }
 
-    public static bool Key(string key, bool down) {
+    public static int CodeOf(string key) {
         int code;
-        if (!Scan.TryGetValue(key, out code)) return false;
+        if (key.StartsWith("#")) return int.TryParse(key.Substring(1), out code) ? code : -1;
+        return Scan.TryGetValue(key, out code) ? code : -1;
+    }
+
+    public static bool KeyCode(int code, bool down) {
+        if (code <= 0) return false;
         INPUT input = new INPUT { type = INPUT_KEYBOARD };
         input.u.ki.wScan = (ushort)(code & 0xFF);
         input.u.ki.dwFlags = KEYEVENTF_SCANCODE | (down ? 0 : KEYEVENTF_KEYUP) | ((code & 0xE000) != 0 ? KEYEVENTF_EXTENDEDKEY : 0);
         Send(input);
-        lock (held) { if (down) held.Add(key); else held.Remove(key); }
+        lock (held) { if (down) held.Add(code); else held.Remove(code); }
         return true;
     }
+
+    public static bool Key(string key, bool down) { return KeyCode(CodeOf(key), down); }
 
     public static void Move(int dx, int dy, int steps) {
         // In small steps, like a hand: one huge jump is clamped or smoothed away by many games
@@ -91,8 +122,14 @@ public static class CapriFortniteInput {
         }
     }
 
+    static void Wheel(int delta) {
+        INPUT input = new INPUT { type = INPUT_MOUSE };
+        input.u.mi.mouseData = unchecked((uint)delta); input.u.mi.dwFlags = WHEEL;
+        Send(input);
+    }
+
     public static void Button(string button, bool down) {
-        bool right = button == "right";
+        bool right = button == "right" || button == "r";
         INPUT input = new INPUT { type = INPUT_MOUSE };
         input.u.mi.dwFlags = right ? (down ? RIGHTDOWN : RIGHTUP) : (down ? LEFTDOWN : LEFTUP);
         Send(input);
@@ -105,9 +142,9 @@ public static class CapriFortniteInput {
     }
 
     public static void ReleaseAll() {
-        string[] keys;
-        lock (held) { keys = new string[held.Count]; held.CopyTo(keys); }
-        foreach (string k in keys) Key(k, false);
+        int[] codes;
+        lock (held) { codes = new int[held.Count]; held.CopyTo(codes); }
+        foreach (int c in codes) KeyCode(c, false);
         if (leftHeld) Button("left", false);
         if (rightHeld) Button("right", false);
     }
@@ -139,34 +176,219 @@ public static class CapriFortniteInput {
         return false;
     }
 
-    // F8 is the emergency stop: let go of everything here, at once, and tell the app
-    public static void WatchAbortKey() {
+    // ---------- hotkeys: F8 stops everything, F9 starts/stops a recording ----------
+
+    public static void WatchHotkeys() {
         Thread t = new Thread(() => {
-            bool was = false;
+            bool was8 = false, was9 = false;
             while (true) {
-                bool down = (GetAsyncKeyState(0x77) & 0x8000) != 0;
-                if (down && !was) {
+                bool down8 = (GetAsyncKeyState(0x77) & 0x8000) != 0;
+                bool down9 = (GetAsyncKeyState(0x78) & 0x8000) != 0;
+                if (down8 && !was8) {
+                    playAbort = true;
                     ReleaseAll();
-                    lock (OutLock) { Console.Out.WriteLine("{\"abort\":true}"); Console.Out.Flush(); }
+                    WriteLine("{\"abort\":true}");
                 }
-                was = down;
+                if (down9 && !was9) WriteLine("{\"hotkey\":\"f9\"}");
+                was8 = down8; was9 = down9;
                 Thread.Sleep(30);
             }
         });
         t.IsBackground = true;
         t.Start();
     }
+
+    // ---------- recording (Raw Input, only real devices: her own SendInput has no device) ----------
+
+    class RawSink : NativeWindow {
+        public RawSink() {
+            CreateHandle(new CreateParams());
+            RAWINPUTDEVICE[] d = new RAWINPUTDEVICE[2];
+            d[0].usUsagePage = 1; d[0].usUsage = 2; d[0].dwFlags = 0x100; d[0].hwndTarget = Handle; // mouse, in the background too
+            d[1].usUsagePage = 1; d[1].usUsage = 6; d[1].dwFlags = 0x100; d[1].hwndTarget = Handle; // keyboard
+            RegisterRawInputDevices(d, 2, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));
+        }
+        protected override void WndProc(ref Message m) {
+            if (m.Msg == 0x00FF) OnRaw(m.LParam);
+            base.WndProc(ref m);
+        }
+    }
+
+    static Thread sinkThread;
+    static volatile bool recording;
+    static readonly Stopwatch recClock = new Stopwatch();
+    static readonly StringBuilder rec = new StringBuilder();
+    static readonly HashSet<int> recKeysDown = new HashSet<int>();
+    static int pdx, pdy;
+    static long lastFlush;
+
+    static void EnsureSink() {
+        if (sinkThread != null) return;
+        ManualResetEvent ready = new ManualResetEvent(false);
+        sinkThread = new Thread(() => {
+            new RawSink();
+            ready.Set();
+            Application.Run();
+        });
+        sinkThread.IsBackground = true;
+        sinkThread.SetApartmentState(ApartmentState.STA);
+        sinkThread.Start();
+        ready.WaitOne(5000);
+    }
+
+    static void Add(long t, string ev) {
+        if (rec.Length > 0) rec.Append(';');
+        rec.Append(t.ToString(CultureInfo.InvariantCulture)).Append(',').Append(ev);
+    }
+
+    static void FlushMove(long t) {
+        if (pdx != 0 || pdy != 0) Add(t, "M," + pdx + "," + pdy);
+        pdx = 0; pdy = 0; lastFlush = t;
+    }
+
+    static void OnRaw(IntPtr lParam) {
+        if (!recording) return;
+        uint hs = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
+        uint size = 0;
+        GetRawInputData(lParam, 0x10000003, IntPtr.Zero, ref size, hs);
+        if (size == 0) return;
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try {
+            if (GetRawInputData(lParam, 0x10000003, buf, ref size, hs) != size) return;
+            uint type = (uint)Marshal.ReadInt32(buf, 0);
+            IntPtr device = Marshal.ReadIntPtr(buf, 8);
+            if (device == IntPtr.Zero) return; // injected (her own playback)
+            int off = (int)hs;
+            lock (rec) {
+                long t = recClock.ElapsedMilliseconds;
+                if (type == 0) {
+                    ushort flags = (ushort)Marshal.ReadInt16(buf, off);
+                    ushort bf = (ushort)Marshal.ReadInt16(buf, off + 4);
+                    short bd = Marshal.ReadInt16(buf, off + 6);
+                    int lx = Marshal.ReadInt32(buf, off + 12);
+                    int ly = Marshal.ReadInt32(buf, off + 16);
+                    if ((flags & 1) == 0) { pdx += lx; pdy += ly; }
+                    if (bf != 0) {
+                        FlushMove(t);
+                        if ((bf & 0x1) != 0) Add(t, "B,l,1");
+                        if ((bf & 0x2) != 0) Add(t, "B,l,0");
+                        if ((bf & 0x4) != 0) Add(t, "B,r,1");
+                        if ((bf & 0x8) != 0) Add(t, "B,r,0");
+                        if ((bf & 0x400) != 0) Add(t, "W," + bd);
+                    } else if (t - lastFlush >= 15) FlushMove(t);
+                } else if (type == 1) {
+                    ushort make = (ushort)Marshal.ReadInt16(buf, off);
+                    ushort kf = (ushort)Marshal.ReadInt16(buf, off + 2);
+                    if (make == 0 || make == SCAN_F8 || make == SCAN_F9) return;
+                    int code = make | ((kf & 2) != 0 ? 0xE000 : 0);
+                    bool down = (kf & 1) == 0;
+                    if (down && recKeysDown.Contains(code)) return; // auto-repeat
+                    if (!down && !recKeysDown.Contains(code)) return;
+                    if (down) recKeysDown.Add(code); else recKeysDown.Remove(code);
+                    FlushMove(t);
+                    Add(t, "K," + code + "," + (down ? 1 : 0));
+                }
+            }
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
+
+    public static void RecStart() {
+        EnsureSink();
+        lock (rec) {
+            rec.Length = 0; recKeysDown.Clear(); pdx = 0; pdy = 0; lastFlush = 0;
+            recClock.Restart();
+            recording = true;
+        }
+    }
+
+    public static long RecTime() { return recording ? recClock.ElapsedMilliseconds : -1; }
+
+    public static string RecStop() {
+        lock (rec) {
+            long t = recClock.ElapsedMilliseconds;
+            FlushMove(t);
+            // Keys still held when it stopped are let go at the end, so a playback never leaves one pressed
+            foreach (int c in recKeysDown) Add(t, "K," + c + ",0");
+            recKeysDown.Clear();
+            recording = false;
+            return rec.ToString();
+        }
+    }
+
+    // ---------- playback ----------
+
+    static volatile bool playAbort;
+    static volatile bool playing;
+
+    public static bool Play(string data, string processName, int replyId) {
+        if (playing) return false;
+        playing = true;
+        playAbort = false;
+        Thread t = new Thread(() => {
+            bool ok = true;
+            HashSet<int> keys = new HashSet<int>();
+            bool lHeld = false, rHeld = false;
+            try {
+                timeBeginPeriod(1);
+                string[] items = data.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+                Stopwatch clock = Stopwatch.StartNew();
+                long paused = 0;
+                foreach (string item in items) {
+                    string[] p = item.Split(',');
+                    long at = long.Parse(p[0], CultureInfo.InvariantCulture);
+                    while (clock.ElapsedMilliseconds - paused < at) {
+                        if (playAbort) break;
+                        Thread.Sleep(1);
+                    }
+                    if (playAbort) { ok = false; break; }
+                    // Never into another window: let go, wait for Fortnite, press again what was held
+                    if (!string.IsNullOrEmpty(processName) && !string.Equals(Foreground(), processName, StringComparison.OrdinalIgnoreCase)) {
+                        long lost = clock.ElapsedMilliseconds;
+                        ReleaseAll();
+                        while (!playAbort && !string.Equals(Foreground(), processName, StringComparison.OrdinalIgnoreCase)) Thread.Sleep(100);
+                        if (playAbort) { ok = false; break; }
+                        Thread.Sleep(300);
+                        foreach (int c in keys) KeyCode(c, true);
+                        if (lHeld) Button("left", true);
+                        if (rHeld) Button("right", true);
+                        paused += clock.ElapsedMilliseconds - lost;
+                    }
+                    switch (p[1]) {
+                        case "K": {
+                            int code = int.Parse(p[2]); bool down = p[3] == "1";
+                            KeyCode(code, down);
+                            if (down) keys.Add(code); else keys.Remove(code);
+                            break;
+                        }
+                        case "M": Move(int.Parse(p[2]), int.Parse(p[3]), 1); break;
+                        case "B": { bool down = p[3] == "1"; Button(p[2], down); if (p[2] == "r") rHeld = down; else lHeld = down; break; }
+                        case "W": Wheel(int.Parse(p[2])); break;
+                    }
+                }
+            } catch (Exception) { ok = false; }
+            finally {
+                foreach (int c in keys) KeyCode(c, false);
+                if (lHeld) Button("left", false);
+                if (rHeld) Button("right", false);
+                playing = false;
+                WriteLine("{\"id\":" + replyId + ",\"ok\":" + (ok ? "true" : "false") + ",\"played\":true}");
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+        return true;
+    }
+
+    public static void PlayStop() { playAbort = true; }
 }
 "@
 
-Add-Type -TypeDefinition $code -Language CSharp
+Add-Type -TypeDefinition $code -Language CSharp -ReferencedAssemblies System.Windows.Forms
 [CapriFortniteInput]::SetProcessDPIAware() | Out-Null
-[CapriFortniteInput]::WatchAbortKey()
+[CapriFortniteInput]::WatchHotkeys()
 
 function Write-Out($obj) {
-    $json = $obj | ConvertTo-Json -Compress
-    [System.Threading.Monitor]::Enter([CapriFortniteInput]::OutLock)
-    try { [Console]::Out.WriteLine($json); [Console]::Out.Flush() } finally { [System.Threading.Monitor]::Exit([CapriFortniteInput]::OutLock) }
+    [CapriFortniteInput]::WriteLine(($obj | ConvertTo-Json -Compress))
 }
 
 Write-Out @{ ready = $true }
@@ -179,24 +401,40 @@ while ($true) {
     try {
         $req = $line | ConvertFrom-Json
         $out = @{ id = $req.id; ok = $true }
+        # Some answers are written elsewhere ("continue" inside a switch only leaves the switch)
+        $answered = $false
         switch ([string]$req.op) {
-            'key'     { $out.ok = [CapriFortniteInput]::Key([string]$req.key, [bool]$req.down) }
-            'tap'     {
+            'key'      { $out.ok = [CapriFortniteInput]::Key([string]$req.key, [bool]$req.down) }
+            'tap'      {
                 $ms = if ($req.ms) { [int]$req.ms } else { 80 }
                 $out.ok = [CapriFortniteInput]::Key([string]$req.key, $true)
                 Start-Sleep -Milliseconds $ms
                 [CapriFortniteInput]::Key([string]$req.key, $false) | Out-Null
             }
-            'move'    { [CapriFortniteInput]::Move([int]$req.dx, [int]$req.dy, $(if ($req.steps) { [int]$req.steps } else { 6 })) }
-            'button'  { [CapriFortniteInput]::Button([string]$req.button, [bool]$req.down) }
-            'click'   { [CapriFortniteInput]::Click([string]$req.button, $(if ($null -ne $req.x) { [int]$req.x } else { -1 }), $(if ($null -ne $req.y) { [int]$req.y } else { -1 })) }
-            'release' { [CapriFortniteInput]::ReleaseAll() }
-            'focus'   { $out.ok = [CapriFortniteInput]::Focus([string]$req.process) }
-            'fg'      { $out.fg = [CapriFortniteInput]::Foreground() }
-            'held'    { $out.held = [CapriFortniteInput]::IsDown([string]$req.key) }
-            default   { $out.ok = $false; $out.error = "unknown op $($req.op)" }
+            'move'     { [CapriFortniteInput]::Move([int]$req.dx, [int]$req.dy, $(if ($req.steps) { [int]$req.steps } else { 6 })) }
+            'button'   { [CapriFortniteInput]::Button([string]$req.button, [bool]$req.down) }
+            'click'    { [CapriFortniteInput]::Click([string]$req.button, $(if ($null -ne $req.x) { [int]$req.x } else { -1 }), $(if ($null -ne $req.y) { [int]$req.y } else { -1 })) }
+            'release'  { [CapriFortniteInput]::ReleaseAll() }
+            'focus'    { $out.ok = [CapriFortniteInput]::Focus([string]$req.process) }
+            'fg'       { $out.fg = [CapriFortniteInput]::Foreground() }
+            'held'     { $out.held = [CapriFortniteInput]::IsDown([string]$req.key) }
+            'recStart' { [CapriFortniteInput]::RecStart() }
+            'recTime'  { $out.t = [CapriFortniteInput]::RecTime() }
+            'recStop'  {
+                # Built by hand: a long recording through ConvertTo-Json is slow
+                $data = [CapriFortniteInput]::RecStop()
+                [CapriFortniteInput]::WriteLine('{"id":' + [int]$req.id + ',"ok":true,"data":"' + $data + '"}')
+                $answered = $true
+            }
+            'play'     {
+                # The answer comes from the playback thread when it ends
+                if ([CapriFortniteInput]::Play([string]$req.data, [string]$req.process, [int]$req.id)) { $answered = $true }
+                else { $out.ok = $false; $out.error = 'already playing' }
+            }
+            'playStop' { [CapriFortniteInput]::PlayStop() }
+            default    { $out.ok = $false; $out.error = "unknown op $($req.op)" }
         }
-        Write-Out $out
+        if (-not $answered) { Write-Out $out }
     } catch {
         Write-Out @{ id = $(if ($req) { $req.id } else { 0 }); ok = $false; error = $_.Exception.Message }
     }

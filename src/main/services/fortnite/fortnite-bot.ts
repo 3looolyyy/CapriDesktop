@@ -15,15 +15,16 @@
 
 import { consciousnessService } from '../consciousness-service'
 import { fortniteInput } from './fortnite-input'
-import { findMarker, findOnScreen, findWords, readText, screenSize, type Rect } from './fortnite-vision'
-import { loadFortniteConfig, loadFortniteStats, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
+import { findMarker, findOnScreen, findWords, headingDelta, readHeading, readText, screenSize, type Rect } from './fortnite-vision'
+import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
+import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
 class Stopped extends Error {}
 class Eliminated extends Error {}
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-export type FortnitePhase = 'idle' | 'lobby' | 'bus' | 'glide' | 'route' | 'leave' | 'watching'
+export type FortnitePhase = 'idle' | 'lobby' | 'bus' | 'glide' | 'anchor' | 'route' | 'leave' | 'watching' | 'recording'
 
 class FortniteBot {
   private speak: (text: string) => void = () => {}
@@ -36,6 +37,10 @@ class FortniteBot {
   private sessionMatches = 0
   private pausedForFocus = false
   private watchTimer: NodeJS.Timeout | null = null
+  /** "Grabá un recorrido en X": waiting for F9 */
+  private armed: { name: string; poi: string } | null = null
+  private recordingState: { name: string; poi: string; poiOffset: { x: number; y: number }; anchorHeading: number | null; marks: ChestMark[]; timer: NodeJS.Timeout } | null = null
+  private recordBusy = false
 
   constructor() {
     fortniteInput.onAbort(() => {
@@ -43,6 +48,11 @@ class FortniteBot {
       console.log('[Fortnite] F8: stopping')
       this.stop()
       this.speak(this.es ? '[happy] F8. Suelto todo, es tuyo.' : "[happy] F8. Letting go, it's yours.")
+    })
+    fortniteInput.onHotkey((key) => {
+      if (key !== 'f9' || this.recordBusy) return
+      if (this.recordingState) void this.finishRecording()
+      else if (this.armed) void this.beginRecording()
     })
   }
 
@@ -107,6 +117,7 @@ class FortniteBot {
     this.stopped = true
     this.phase = 'idle'
     this.stopWatching()
+    void fortniteInput.playStop()
     void fortniteInput.releaseAll()
   }
 
@@ -326,8 +337,13 @@ class FortniteBot {
   }
 
   private async runRoute(route: FortniteRoute): Promise<void> {
+    if (route.recording) {
+      const recorded = loadRecordedRoute(route.recording)
+      if (recorded) return this.replay(recorded)
+      this.speak(this.es ? '[sad] No pude leer la grabación del recorrido. Sigo con los pasos escritos, si hay.' : "[sad] I couldn't read the recorded route. Using the written steps, if any.")
+    }
     this.phase = 'route'
-    for (const step of route.steps) {
+    for (const step of route.steps || []) {
       this.check()
       await this.step(step)
       await this.checkEliminated()
@@ -437,6 +453,267 @@ class FortniteBot {
         if (confirm) await fortniteInput.click(confirm.x + confirm.w / 2, confirm.y + confirm.h / 2)
       }
       await this.wait(3000)
+    }
+  }
+
+  // ---------- recorded routes ----------
+
+  /**
+   * Same pitch every time: all the way down (the game stops it there), then up a fixed amount. The
+   * recording starts from this pitch, and so does every replay.
+   */
+  private async levelCamera(): Promise<void> {
+    await this.ensureFocus()
+    const cpd = this.config.countsPerDegree
+    await fortniteInput.move(0, 130 * cpd, 30)
+    await sleep(150)
+    await fortniteInput.move(0, -85 * cpd, 20)
+    await sleep(150)
+  }
+
+  /** Turns until the compass says `target`. False when the compass can't be read */
+  private async faceHeading(target: number | null): Promise<boolean> {
+    if (target == null) return false
+    for (let i = 0; i < 4; i++) {
+      this.check()
+      const now = await readHeading(this.config.compassRegion, this.lang)
+      if (now == null) return false
+      const delta = headingDelta(now, target)
+      if (Math.abs(delta) < 2) return true
+      await this.turn(delta, 0)
+      await sleep(250)
+    }
+    return true
+  }
+
+  /** From wherever she landed to the start of the route: walks onto the marker until it reads ~0 m */
+  private async walkToAnchor(): Promise<void> {
+    this.phase = 'anchor'
+    const { w } = screenSize()
+    const k = this.config.keys
+    const started = Date.now()
+    let best = Infinity
+    let walking = false
+    let sprinting = false
+    let lost = 0
+    try {
+      while (Date.now() - started < 60_000) {
+        const marker = await findMarker(this.config.markerColor, this.lang)
+        if (!marker) {
+          // Behind her: stop and turn to find it
+          if (walking) {
+            await fortniteInput.key(k.forward, false)
+            walking = false
+          }
+          if (++lost > 10) break
+          await this.turn(60, 0)
+          await this.wait(200)
+          continue
+        }
+        lost = 0
+        const d = marker.distance
+        if (d != null) {
+          if (d <= this.config.anchorDistance) break
+          // It got close and then started growing: she walked past it, this is as close as it gets
+          if (best <= 3 && d > best + 1) break
+          best = Math.min(best, d)
+        }
+        await this.turn(((marker.x - w / 2) / (w / 2)) * 40, 0)
+        const wantSprint = d == null || d > 8
+        if (wantSprint !== sprinting) {
+          await this.key(k.sprint, wantSprint)
+          sprinting = wantSprint
+        }
+        if (!walking) {
+          await this.key(k.forward, true)
+          walking = true
+        }
+        // Close up, short steps so she doesn't walk past it
+        const close = d != null && d < 5
+        await this.wait(close ? 120 : 250)
+        if (close) {
+          await fortniteInput.key(k.forward, false)
+          walking = false
+        }
+      }
+    } finally {
+      await fortniteInput.key(k.forward, false)
+      await fortniteInput.key(k.sprint, false)
+    }
+    console.log('[Fortnite] At the start of the route, closest', best, 'm')
+  }
+
+  /** The recorded route: start point, facing, then one piece per chest */
+  private async replay(route: RecordedRoute): Promise<void> {
+    await this.walkToAnchor()
+    this.phase = 'route'
+    await this.levelCamera()
+    if (!(await this.faceHeading(route.anchorHeading)) && route.anchorHeading != null) {
+      console.warn('[Fortnite] Compass not readable; starting the route facing wherever she is')
+    }
+    for (const segment of route.segments) {
+      this.check()
+      await this.ensureFocus()
+      const done = await fortniteInput.play(segment.data, this.config.processName)
+      this.check()
+      if (!done) throw new Stopped()
+      await this.checkEliminated()
+      if (segment.chest) {
+        await this.faceHeading(segment.chest.heading)
+        await this.openChest()
+        // Facing the way the player faced, so the next piece starts like it did when recorded
+        await this.faceHeading(segment.chest.heading)
+      }
+    }
+  }
+
+  /** "Grabá un recorrido en X": the next F9 starts the recording */
+  public async armRecording(poi: string, name?: string): Promise<{ ok: boolean; reason?: string }> {
+    if (process.platform !== 'win32') return { ok: false, reason: 'windows' }
+    if (this.running) return { ok: false, reason: 'busy' }
+    this.config = loadFortniteConfig()
+    if (!(await fortniteInput.available())) return { ok: false, reason: 'input' }
+    this.armed = { poi: poi.trim(), name: (name || poi).trim() }
+    return { ok: true }
+  }
+
+  public get recordingArmed(): boolean {
+    return !!this.armed
+  }
+
+  public get isRecording(): boolean {
+    return !!this.recordingState
+  }
+
+  public cancelRecording(): void {
+    this.armed = null
+    if (this.recordingState) {
+      clearInterval(this.recordingState.timer)
+      this.recordingState = null
+      void fortniteInput.recordStop()
+    }
+    if (this.phase === 'recording') this.phase = 'idle'
+  }
+
+  /**
+   * F9 the first time: she reads where the marker is next to the place's name on the map (so she
+   * can put it there again), which way the player faces, levels the camera and starts recording.
+   */
+  private async beginRecording(): Promise<void> {
+    const armed = this.armed
+    if (!armed) return
+    this.recordBusy = true
+    try {
+      if ((await fortniteInput.foreground()).toLowerCase() !== this.config.processName.toLowerCase()) {
+        this.speak(this.es ? '[curious] Apretá F9 con Fortnite adelante.' : '[curious] Press F9 with Fortnite in front.')
+        return
+      }
+      const here = await findMarker(this.config.markerColor, this.lang)
+      if (here?.distance != null && here.distance > 3) {
+        this.speak(
+          this.es
+            ? `[curious] El marcador está a ${here.distance} metros. Parate encima, que marque 0, y apretá F9 de nuevo.`
+            : `[curious] The marker is ${here.distance} metres away. Stand on it until it reads 0 and press F9 again.`
+        )
+        return
+      }
+      this.speak(this.es ? '[focused] Un segundo, no toques nada: miro el mapa y la brújula.' : "[focused] One second, don't touch anything: checking the map and compass.")
+      // Where the marker is, measured from the place's name on the map
+      await fortniteInput.tap(this.config.keys.map)
+      await sleep(1400)
+      const { w, h } = screenSize()
+      const mapRegion: Rect = { x: Math.round(w * 0.2), y: 0, w: Math.round(w * 0.6), h }
+      let label = await findOnScreen([armed.poi], mapRegion, this.lang)
+      if (!label) {
+        const longest = armed.poi.split(/\s+/).sort((a, b) => b.length - a.length)[0]
+        if (longest && longest.length >= 4) label = await findOnScreen([longest], mapRegion, this.lang)
+      }
+      const onMap = await findMarker(this.config.markerColor, this.lang, false)
+      await fortniteInput.tap(this.config.keys.map)
+      await sleep(900)
+      if (!label || !onMap) {
+        this.speak(
+          !label
+            ? this.es
+              ? `[curious] No encontré "${armed.poi}" en el mapa. Fijate que el nombre sea igual al del mapa y apretá F9 de nuevo.`
+              : `[curious] I couldn't find "${armed.poi}" on the map. Check the name matches the map and press F9 again.`
+            : this.es
+              ? '[curious] No vi tu marcador en el mapa. Ponelo y apretá F9 de nuevo.'
+              : "[curious] I couldn't see your marker on the map. Place it and press F9 again."
+        )
+        return
+      }
+      const poiOffset = { x: (onMap.x - (label.x + label.w / 2)) / h, y: (onMap.y - (label.y + label.h / 2)) / h }
+      await this.levelCamera()
+      const anchorHeading = await readHeading(this.config.compassRegion, this.lang)
+      if (!(await fortniteInput.recordStart())) {
+        this.speak(this.es ? '[sad] No pude empezar a grabar.' : "[sad] I couldn't start recording.")
+        return
+      }
+      this.armed = null
+      this.phase = 'recording'
+      const marks: ChestMark[] = []
+      const prompt: Rect = { x: Math.round(w * 0.3), y: Math.round(h * 0.35), w: Math.round(w * 0.4), h: Math.round(h * 0.4) }
+      let busy = false
+      // Chests while recording: the interact key held with the chest prompt on screen
+      const timer = setInterval(async () => {
+        if (busy || !this.recordingState) return
+        busy = true
+        try {
+          if (!(await fortniteInput.isHeld(this.config.keys.interact))) return
+          const t = await fortniteInput.recordTime()
+          const last = marks[marks.length - 1]
+          if (t < 0 || (last && t - last.t < 2500)) return
+          if (!(await findOnScreen(this.config.words.chest, prompt, this.lang))) return
+          const heading = await readHeading(this.config.compassRegion, this.lang)
+          marks.push({ t, heading })
+          console.log('[Fortnite] Recorded chest', marks.length, 'at', t, 'ms, heading', heading)
+        } finally {
+          busy = false
+        }
+      }, 200)
+      this.recordingState = { name: armed.name, poi: armed.poi, poiOffset, anchorHeading, marks, timer }
+      this.speak(
+        this.es
+          ? `[excited] Grabando${anchorHeading == null ? ' (no pude leer la brújula, voy a arrancar mirando para donde caiga)' : ''}. Hacé tu recorrido y abrí los cofres. F9 para terminar.`
+          : `[excited] Recording${anchorHeading == null ? " (I couldn't read the compass)" : ''}. Run your route and open the chests. F9 to finish.`
+      )
+    } finally {
+      this.recordBusy = false
+    }
+  }
+
+  /** F9 the second time: cuts the recording into pieces and saves it as the route to play */
+  private async finishRecording(): Promise<void> {
+    const state = this.recordingState
+    if (!state) return
+    this.recordBusy = true
+    try {
+      clearInterval(state.timer)
+      this.recordingState = null
+      this.phase = 'idle'
+      const data = await fortniteInput.recordStop()
+      if (!data) {
+        this.speak(this.es ? '[sad] La grabación quedó vacía. Probemos de nuevo.' : "[sad] The recording came out empty. Let's try again.")
+        return
+      }
+      const recorded = buildRecordedRoute(data, state.marks, state.anchorHeading, this.config.keys.interact)
+      const file = saveRecordedRoute(state.name, recorded)
+      const config = loadFortniteConfig()
+      const route: FortniteRoute = { name: state.name, poi: state.poi, poiOffset: state.poiOffset, recording: file }
+      config.routes = [...config.routes.filter((r) => r.name.toLowerCase() !== state.name.toLowerCase()), route]
+      config.activeRoute = state.name
+      saveFortniteConfig(config)
+      this.config = config
+      const chests = recorded.segments.filter((s) => s.chest).length
+      const secs = Math.round(recorded.durationMs / 1000)
+      this.speak(
+        this.es
+          ? `[happy] Listo, guardé "${state.name}": ${secs} segundos y ${chests} ${chests === 1 ? 'cofre' : 'cofres'}. Decime "jugá Fortnite" y lo hago yo.`
+          : `[happy] Saved "${state.name}": ${secs} seconds and ${chests} ${chests === 1 ? 'chest' : 'chests'}. Say "play Fortnite" and I'll run it.`
+      )
+    } finally {
+      this.recordBusy = false
     }
   }
 
