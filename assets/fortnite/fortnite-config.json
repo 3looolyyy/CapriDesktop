@@ -1,0 +1,43 @@
+{
+  "processName": "FortniteClient-Win64-Shipping",
+  "keys": { "forward": "w", "back": "s", "left": "a", "right": "d", "jump": "space", "interact": "e", "map": "m", "menu": "esc", "sprint": "shift" },
+  "mapMarkerButton": "right",
+  "countsPerDegree": 12,
+  "markerColor": { "r": 250, "g": 222, "b": 70, "tolerance": 60 },
+  "words": {
+    "play": ["jugar", "play"],
+    "bus": ["saltar", "jump", "autobus de batalla", "battle bus"],
+    "leave": ["abandonar partida", "salir de la partida", "leave match", "return to lobby", "volver al vestibulo"],
+    "confirm": ["confirmar", "aceptar", "si", "yes", "confirm", "leave"],
+    "eliminated": ["volver al vestibulo", "return to lobby", "eliminado por", "eliminated by", "salir"],
+    "chest": ["buscar", "abrir", "search", "open"],
+    "goal": ["token pirata", "ficha pirata", "pirate token"]
+  },
+  "busJumpDistance": 450,
+  "busMaxMs": 60000,
+  "arriveDistance": 12,
+  "glideMaxMs": 90000,
+  "landWaitMs": 2500,
+  "chestHoldMs": 900,
+  "stopOnGoal": false,
+  "maxMatches": 0,
+  "activeRoute": "ejemplo",
+  "routes": [
+    {
+      "name": "ejemplo",
+      "poi": "Escribí acá el nombre del lugar tal como sale en el mapa",
+      "note": "Recorrido de ejemplo: cambiá los pasos por los de tu lugar. walk = caminar (ms), turn = girar (grados, + a la derecha), look = mirar arriba/abajo (grados, + abajo), jump = saltar, wait = esperar (ms), chest = abrir el cofre que tengas adelante.",
+      "steps": [
+        { "do": "walk", "ms": 1800, "sprint": true },
+        { "do": "turn", "deg": 90 },
+        { "do": "walk", "ms": 900 },
+        { "do": "chest" },
+        { "do": "turn", "deg": -135 },
+        { "do": "walk", "ms": 2500, "sprint": true },
+        { "do": "jump" },
+        { "do": "walk", "ms": 600 },
+        { "do": "chest" }
+      ]
+    }
+  ]
+}
