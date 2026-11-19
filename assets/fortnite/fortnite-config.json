@@ -11,7 +11,7 @@
     "menu": "esc",
     "sprint": "shift"
   },
-  "mapMarkerButton": "right",
+  "mapMarkerButton": "left",
   "mapZoomOutNotches": 15,
   "countsPerDegree": 12,
   "markerColor": {
