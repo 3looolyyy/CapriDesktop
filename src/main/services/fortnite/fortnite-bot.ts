@@ -433,6 +433,11 @@ class FortniteBot {
     await fortniteInput.tap(this.config.keys.sprint)
     await sleep(400)
     await fortniteInput.wheel(-this.config.mapZoomOutNotches, w / 2, h / 2)
+    await this.waitMapStill()
+  }
+
+  /** The zoom animates: until two looks in a row match */
+  private async waitMapStill(): Promise<void> {
     await sleep(500)
     // The zoom animates: wait until two looks in a row match, or a picture taken mid-zoom gets a
     // wrong size (it once put the marker in the sea)
@@ -510,6 +515,36 @@ class FortniteBot {
       if (label) spot = { x: label.x + label.w / 2 + (route.poiOffset?.x || 0) * h, y: label.y + label.h / 2 + (route.poiOffset?.y || 0) * h }
     }
     if (!spot) return null
+    // Zoomed out, a pixel is several metres: zoom in on the spot (the wheel zooms towards the pointer)
+    // and find the exact start there, drop the marker, then zoom back out for watching the bus
+    const fine = route.recording ? loadRecordedRoute(route.recording)?.fineTemplate || null : null
+    if (fine) {
+      await fortniteInput.wheel(15, spot.x, spot.y)
+      await this.waitMapStill()
+      const shot = await grabGray(this.config.markerColor, fine.shotWidth)
+      const found = shot ? findMapTemplateAnyZoom(shot, fine, 0.45, 2.6) : null
+      this.log('Map zoomed in: start found', found)
+      if (found && found.score >= 0.6) {
+        const placed = await this.placeMarker({ x: found.x, y: found.y })
+        if (shot) this.saveDebug('map-fine', shot.jpeg, { found, placed })
+        await this.zoomOutMap()
+        // Back out the map is panned again: the start on it, for the bus
+        let back = spot
+        if (route.islandSpot) {
+          const s2 = await grabGray(this.config.markerColor, 960)
+          const box = s2 ? islandBox(s2) : null
+          if (box) back = { x: Math.round(box.x0 + route.islandSpot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + route.islandSpot.y * (box.y1 - box.y0)) }
+        }
+        return { ...back, placed }
+      }
+      if (shot) this.saveDebug('map-fine-miss', shot.jpeg, { found })
+      await this.zoomOutMap()
+      if (route.islandSpot) {
+        const s2 = await grabGray(this.config.markerColor, 960)
+        const box = s2 ? islandBox(s2) : null
+        if (box) spot = { x: Math.round(box.x0 + route.islandSpot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + route.islandSpot.y * (box.y1 - box.y0)) }
+      }
+    }
     return { ...spot, placed: await this.placeMarker(spot) }
   }
 
@@ -747,6 +782,9 @@ class FortniteBot {
         const spot = this.navRoute.islandSpot
         this.mapTarget = { x: Math.round(box.x0 + spot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + spot.y * (box.y1 - box.y0)) }
         panned = true
+      } else {
+        this.log('Map nav: island not found, keeping the old target')
+        if (shot) this.saveDebug('nav-island-miss', shot.jpeg, {})
       }
     }
     // The marker pin is white too; it isn't her. Only right on the pin (its body sits just above the
@@ -763,7 +801,8 @@ class FortniteBot {
     const reach = w * (0.03 + 0.005 * secs)
     const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < reach) : []
     const { h } = screenSize()
-    const centred = panned ? good.filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.05) : []
+    // Restablecer centres the map on her, so near the middle is her even when the island wasn't found
+    const centred = good.filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.05)
     let pick = centred[0] || near[0] || (this.playerOnMap && !panned ? undefined : good.find((c) => c.iou >= 0.7))
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))

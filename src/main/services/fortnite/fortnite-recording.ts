@@ -26,6 +26,8 @@ export interface RecordedRoute {
   anchorHeading: number | null
   /** The map around the start point, to find it again on the bus without reading names */
   mapTemplate?: MapTemplate | null
+  /** The start point on the map zoomed in (her arrow at the centre): for dropping the marker exactly */
+  fineTemplate?: MapTemplate | null
   durationMs: number
   segments: RecordedSegment[]
 }
