@@ -743,6 +743,11 @@ class FortniteBot {
           lastNav = Date.now()
           // Killed on the way down: the results screen, not a map to steer by
           await this.checkEliminated()
+          // Opening the map drops the held keys in the game: forward again, or she just hangs there
+          if (forwardHeld) {
+            await fortniteInput.key(this.config.keys.forward, false)
+            await fortniteInput.key(this.config.keys.forward, true)
+          }
           if (nav && nav.distance < w * 0.012 && pitch < 85) {
             // Right above it: straight down
             await this.turn(0, 85 - pitch)
