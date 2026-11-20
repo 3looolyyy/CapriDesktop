@@ -20,7 +20,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { MarkerSighting } from './fortnite-vision'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, type IslandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -506,6 +506,7 @@ class FortniteBot {
       const box = shot ? islandBox(shot) : null
       this.log('Island box:', box)
       if (box) {
+        this.islandSize = { w: box.x1 - box.x0, h: box.y1 - box.y0 }
         spot = { x: Math.round(box.x0 + route.islandSpot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + route.islandSpot.y * (box.y1 - box.y0)) }
         this.log('Map: start from the island box', spot)
       } else if (shot) this.saveDebug('map-island', shot.jpeg, {})
@@ -844,6 +845,25 @@ class FortniteBot {
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
   private playerOnMap: { x: number; y: number } | null = null
+  /** The island's box size on the zoomed-out map, measured on the bus (the zoom is always the same) */
+  private islandSize: { w: number; h: number } | null = null
+
+  /** A spot given as a fraction of the island's box, on this picture; sides cut off use the known size */
+  private spotInIsland(box: IslandBox, spot: { x: number; y: number }): { x: number; y: number } | null {
+    const size = this.islandSize
+    const bw = box.x1 - box.x0
+    const bh = box.y1 - box.y0
+    let x: number
+    let y: number
+    if (!box.cut.l && !box.cut.r) x = box.x0 + spot.x * (size && Math.abs(bw - size.w) > size.w * 0.06 ? size.w : bw)
+    else if (!size || (box.cut.l && box.cut.r)) return null
+    else x = box.cut.r ? box.x0 + spot.x * size.w : box.x1 - (1 - spot.x) * size.w
+    if (!box.cut.t && !box.cut.b) y = box.y0 + spot.y * (size && Math.abs(bh - size.h) > size.h * 0.06 ? size.h : bh)
+    else if (!size || (box.cut.t && box.cut.b)) return null
+    else y = box.cut.b ? box.y0 + spot.y * size.h : box.y1 - (1 - spot.y) * size.h
+    return { x: Math.round(x), y: Math.round(y) }
+  }
+
   /** The route being flown to: its start is found again on each look at the map (the map pans) */
   private navRoute: FortniteRoute | null = null
   private playerSeenAt = 0
@@ -863,10 +883,12 @@ class FortniteBot {
     let panned = false
     if (this.navRoute?.islandSpot) {
       const shot = await grabGray(this.config.markerColor, 960)
-      const box = shot ? islandBox(shot) : null
-      if (box) {
-        const spot = this.navRoute.islandSpot
-        this.mapTarget = { x: Math.round(box.x0 + spot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + spot.y * (box.y1 - box.y0)) }
+      // Centred on her near the island's edge, part of it falls off the picture: then the box is only
+      // trusted on the sides that are really there, with the island's size from the bus
+      const box = shot ? islandBox(shot, !!this.islandSize) : null
+      const target = box ? this.spotInIsland(box, this.navRoute.islandSpot) : null
+      if (target) {
+        this.mapTarget = target
         panned = true
       } else {
         this.log('Map nav: island not found, keeping the old target')

@@ -253,7 +253,16 @@ export async function grabGray(color: { r: number; g: number; b: number; toleran
  * The island's box on the open map, screen coordinates: land is green, sand or orange, the sea and
  * the faded picture behind it are blue. Percentiles, so the odd HUD pixel doesn't stretch it.
  */
-export function islandBox(shot: GrayShot): { x0: number; y0: number; x1: number; y1: number } | null {
+export interface IslandBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  /** Edges lying on the border of the scanned area: the island goes on past them, off the picture */
+  cut: { l: boolean; r: boolean; t: boolean; b: boolean }
+}
+
+export function islandBox(shot: GrayShot, loose = false): IslandBox | null {
   const { width: W, height: H, rgb } = shot
   const xs: number[] = []
   const ys: number[] = []
@@ -274,11 +283,21 @@ export function islandBox(shot: GrayShot): { x0: number; y0: number; x1: number;
   xs.sort((a, b) => a - b)
   ys.sort((a, b) => a - b)
   const p = (a: number[], q: number): number => a[Math.min(n - 1, Math.floor(n * q))]
-  const box = { x0: p(xs, 0.01) * shot.scale, x1: p(xs, 0.99) * shot.scale, y0: p(ys, 0.01) * shot.scale, y1: p(ys, 0.99) * shot.scale }
+  const lx = Math.floor(W * 0.2)
+  const rx = Math.floor(W * 0.8) - 1
+  const ty = Math.floor(H * 0.08)
+  const by = Math.floor(H * 0.92) - 1
+  const px0 = p(xs, 0.01)
+  const px1 = p(xs, 0.99)
+  const py0 = p(ys, 0.01)
+  const py1 = p(ys, 0.99)
+  const cut = { l: px0 <= lx + 4, r: px1 >= rx - 4, t: py0 <= ty + 4, b: py1 >= by - 4 }
+  const box = { x0: px0 * shot.scale, x1: px1 * shot.scale, y0: py0 * shot.scale, y1: py1 * shot.scale, cut }
   const bw = box.x1 - box.x0
   const bh = box.y1 - box.y0
-  // The island is about as wide as tall; anything else is the map half-loaded or covered
-  if (bw < 50 || bh < 50 || bw / bh < 0.85 || bw / bh > 1.3) return null
+  if (bw < 50 || bh < 50) return null
+  // The island is about as wide as tall; anything else is the map half-loaded, covered or cut off
+  if (!loose && (bw / bh < 0.85 || bw / bh > 1.3 || cut.l || cut.r || cut.t || cut.b)) return null
   return box
 }
 
