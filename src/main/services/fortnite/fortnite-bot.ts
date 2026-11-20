@@ -878,7 +878,9 @@ class FortniteBot {
     const { h } = screenSize()
     // Restablecer centres the map on her, so near the middle is her even when the island wasn't found
     const centred = good.filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.05)
-    let pick = centred[0] || near[0] || (this.playerOnMap && !panned ? undefined : good.find((c) => c.iou >= 0.7))
+    // The map opens centred on her: an arrow-like icon elsewhere (iou ~0.57, always heading 55) once
+    // turned her 169 degrees the wrong way, so off-centre only a clear arrow counts
+    let pick = centred[0] || (panned ? undefined : near.find((c) => c.iou >= 0.65)) || (this.playerOnMap || panned ? undefined : good.find((c) => c.iou >= 0.7))
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
@@ -1101,7 +1103,7 @@ class FortniteBot {
     // objective "45 m") then don't pass for it
     // Only a fresh reading: the last one in the air (180 m) once let a 224 m fruit pass for the marker
     // that was really 21 m away after landing
-    let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 8_000 ? this.glideMarkerM.m : null
+    let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 8_000 && this.glideMarkerM.m <= 150 ? this.glideMarkerM.m : null
     this.glideMarkerM = null
     let walking = false
     let sprinting = false
@@ -1113,7 +1115,8 @@ class FortniteBot {
     try {
       while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
-        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) || expected != null ? undefined : 150)
+        // Walking she's always near it: anything far is another objective (a "492 m" once turned her round)
+        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) ? best + 40 : 150)
         if (!marker) {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
           // By colour the white text of other objectives passes too ("1163 m", "415 m" fruits once took
