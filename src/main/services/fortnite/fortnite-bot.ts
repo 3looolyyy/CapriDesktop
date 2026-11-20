@@ -671,6 +671,8 @@ class FortniteBot {
     let lastMarkerAt = 0
     this.lastNav = null
     this.lastNavDistance = null
+    this.markerRising = false
+    this.glideMarkerM = null
     // Where she was last seen on the map: the bus when she jumped
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
     this.playerSeenAt = Date.now()
@@ -700,6 +702,8 @@ class FortniteBot {
         if (marker?.distance != null) {
           lastMarkerM = marker.distance
           lastMarkerAt = Date.now()
+          if (this.glideMarkerM && marker.distance > this.glideMarkerM.m + 15) this.markerRising = true
+          else if (this.glideMarkerM && marker.distance < this.glideMarkerM.m - 15) this.markerRising = false
           this.glideMarkerM = { m: marker.distance, at: Date.now() }
         }
         if (Date.now() - lastLog > 2000) {
@@ -768,6 +772,8 @@ class FortniteBot {
   private lastNavDistance: number | null = null
   /** Her marker's last metres while gliding: where the walk to the start picks up the same label */
   private glideMarkerM: { m: number; at: number } | null = null
+  /** Her marker's metres went up since the last reading: flying away from it */
+  private markerRising = false
   private yawSinceNav = 0
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
@@ -845,7 +851,9 @@ class FortniteBot {
     const distance = Math.round(Math.hypot(pick.x - this.mapTarget.x, pick.y - this.mapTarget.y))
     const turn = headingDelta(pick.heading, bearing)
     // Almost there, a sudden about-turn is a misread, not her overshooting by that much
-    if (this.lastNavDistance != null && this.lastNavDistance < w * 0.06 && Math.abs(turn) > 100) {
+    // Only really close (zoomed out, w*0.06 was ~500 m and kept her flying away), and never while
+    // the metres on her marker are going up: then she is flying away and has to turn round
+    if (this.lastNavDistance != null && this.lastNavDistance < w * 0.012 && !this.markerRising && Math.abs(turn) > 100) {
       this.log('Map nav: ignoring a', Math.round(turn), 'degree turn this close to the marker', { x: pick.x, y: pick.y }, pick.iou)
       return { distance: this.lastNavDistance, turn: 0 }
     }
