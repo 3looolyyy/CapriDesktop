@@ -1077,6 +1077,7 @@ class FortniteBot {
     let walking = false
     let sprinting = false
     let lost = 0
+    let lastSeenM: number | null = null
     let progressM = Infinity
     let progressAt = Date.now()
     let unstick = 0
@@ -1102,6 +1103,7 @@ class FortniteBot {
         }
         lost = 0
         const d = marker.distance
+        if (d != null) lastSeenM = d
         if (d != null) {
           if (d <= Math.max(3, this.config.anchorDistance)) break
           // It got close and then started growing: she walked past it, this is as close as it gets
@@ -1152,6 +1154,8 @@ class FortniteBot {
       await fortniteInput.key(k.forward, false)
       await fortniteInput.key(k.sprint, false)
     }
+    // The next try picks up the same label (a "580 m" quest item once took over after a retry)
+    if (lastSeenM != null) this.glideMarkerM = { m: lastSeenM, at: Date.now() }
     const reached = best <= Math.max(6, this.config.anchorDistance + 2)
     this.log(reached ? 'At the start of the route, closest' : 'Did not reach the start of the route, closest', best, 'm')
     return reached
