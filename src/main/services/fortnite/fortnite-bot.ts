@@ -153,6 +153,29 @@ class FortniteBot {
     return null
   }
 
+  /** Testing: from wherever she stands in a match, walk to the marker and run the route */
+  public async routeHere(routeName?: string): Promise<boolean> {
+    if (this.running) return false
+    this.config = loadFortniteConfig()
+    const route = this.pickRoute(routeName)
+    if (!route || !(await fortniteInput.focus(this.config.processName))) return false
+    const run = ++this.runToken
+    this.stopped = false
+    this.markerPlaced = true
+    try {
+      await this.runRoute(route)
+      return true
+    } catch (err) {
+      this.log('Route here stopped:', (err as Error).message)
+      return false
+    } finally {
+      if (this.runToken === run) {
+        this.stopped = true
+        this.phase = 'idle'
+      }
+    }
+  }
+
   /** Leaves the current match and goes back to the lobby (testing) */
   public async leaveMatch(): Promise<boolean> {
     if (this.running) return false
@@ -722,7 +745,7 @@ class FortniteBot {
           }
           // Below her (lower part of the screen): let go of forward and come down on top of it instead
           // of flying past; ahead: forward again
-          const below = marker.y > h * 0.7 && marker.x > w * 0.25 && marker.x < w * 0.75
+          const below = marker.y > h * 0.7 && marker.x > w * 0.25 && marker.x < w * 0.75 && marker.distance < 60
           if (below === forwardHeld) {
             forwardHeld = !below
             await fortniteInput.key(this.config.keys.forward, forwardHeld)
@@ -1054,6 +1077,9 @@ class FortniteBot {
     let walking = false
     let sprinting = false
     let lost = 0
+    let progressM = Infinity
+    let progressAt = Date.now()
+    let unstick = 0
     try {
       while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
@@ -1084,6 +1110,27 @@ class FortniteBot {
           expected = null
         }
         await this.turn(((marker.x - w / 2) / (w / 2)) * 40, 0)
+        // Stuck against a wall (the metres don't go down): jump to climb over, then go round it sideways
+        if (d != null) {
+          if (d < progressM - 2) {
+            progressM = d
+            progressAt = Date.now()
+            unstick = 0
+          } else if (Date.now() - progressAt > 3000) {
+            unstick++
+            this.log('Walk: stuck at', d, 'm, try', unstick)
+            await fortniteInput.key(k.forward, true)
+            walking = true
+            await this.tap(k.jump)
+            if (unstick >= 2) {
+              const side = Math.floor(unstick / 2) % 2 === 0 ? k.right : k.left
+              await fortniteInput.key(side, true)
+              await this.wait(1500 + 500 * Math.min(4, unstick))
+              await fortniteInput.key(side, false)
+            }
+            progressAt = Date.now()
+          }
+        }
         const wantSprint = d == null || d > 8
         if (wantSprint !== sprinting) {
           await this.key(k.sprint, wantSprint)

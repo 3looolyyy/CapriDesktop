@@ -28,6 +28,7 @@ export function startFortniteDevRoute(): void {
         fortniteBot.stop()
         return send({ ok: true })
       }
+      if (url.pathname === '/routehere') return send({ ok: await fortniteBot.routeHere(url.searchParams.get('route') || undefined) })
       if (url.pathname === '/leave') return send({ ok: await fortniteBot.leaveMatch() })
       if (url.pathname === '/heading') return send({ heading: await fortniteBot.headingNow() })
       if (url.pathname === '/mapshot') return send({ file: await fortniteBot.mapShot() })
