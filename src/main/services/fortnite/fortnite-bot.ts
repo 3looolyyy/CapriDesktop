@@ -20,7 +20,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { MarkerSighting } from './fortnite-vision'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -453,8 +453,19 @@ class FortniteBot {
     const template = route.recording ? loadRecordedRoute(route.recording)?.mapTemplate || null : null
     if (!template && !route.poi.trim()) return null
     let spot: { x: number; y: number } | null = null
-    // By picture first: the piece of map recorded around the start point
-    if (template) {
+    // First by the island's outline: the map is panned differently each match, but the island's box
+    // moves with it, and the start is always at the same place inside it
+    if (route.islandSpot) {
+      const shot = await grabGray(this.config.markerColor, 960)
+      const box = shot ? islandBox(shot) : null
+      this.log('Island box:', box)
+      if (box) {
+        spot = { x: Math.round(box.x0 + route.islandSpot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + route.islandSpot.y * (box.y1 - box.y0)) }
+        this.log('Map: start from the island box', spot)
+      } else if (shot) this.saveDebug('map-island', shot.jpeg, {})
+    }
+    // Then by picture: the piece of map recorded around the start point
+    if (!spot && template) {
       const shot = await grabGray(this.config.markerColor, template.shotWidth)
       // Around the size it had last time (the map is always zoomed all the way out); tiny sizes
       // match bits of sea, so they're never tried
@@ -463,7 +474,14 @@ class FortniteBot {
       this.log('Map picture match:', found, 'around zoom', z, 'remembered spot', route.mapSpot)
       const known = route.mapSpot
       const { w: sw } = screenSize()
-      const agrees = found && known ? Math.hypot(found.x - known.x, found.y - known.y) < sw * 0.04 : true
+      let agrees = found && known ? Math.hypot(found.x - known.x, found.y - known.y) < sw * 0.04 : true
+      // The zoomed-out map is not always panned the same way: a strong match elsewhere wins over the
+      // remembered spot, and a middling one does when the place's name is printed right next to it
+      if (found && !agrees && found.score >= 0.8) agrees = true
+      if (found && !agrees && found.score >= 0.7 && route.poi.trim()) {
+        const label = await this.findPlaceName(route.poi)
+        if (label && Math.hypot(label.x + label.w / 2 - found.x, label.y + label.h / 2 - found.y) < sw * 0.05) agrees = true
+      }
       if (found && found.score >= 0.7 && agrees) spot = found
       else if (known) {
         // The map zoomed all the way out is always the same: the spot from last time is right even when
@@ -878,6 +896,15 @@ class FortniteBot {
         await this.wait(1200)
         lines = await readText(undefined, this.lang)
         leave = findWords(lines, this.config.words.leave)
+      }
+      if (!leave) {
+        // Esc opens the Social panel; "Volver a la sala" is behind its menu button (three lines, top right)
+        const { w, h } = screenSize()
+        await fortniteInput.click(Math.round(w * 0.8734), Math.round(h * 0.0653))
+        await this.wait(1200)
+        lines = await readText(undefined, this.lang)
+        leave = findWords(lines, this.config.words.leave)
+        this.log('Leave: menu button, found', leave ? 'the leave button' : 'nothing')
       }
       if (leave) {
         await fortniteInput.click(leave.x + leave.w / 2, leave.y + leave.h / 2)

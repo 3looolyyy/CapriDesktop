@@ -249,6 +249,39 @@ export async function grabGray(color: { r: number; g: number; b: number; toleran
   return { width: size.width, height: size.height, scale: w / size.width, gray, marker, rgb, jpeg: look.jpeg }
 }
 
+/**
+ * The island's box on the open map, screen coordinates: land is green, sand or orange, the sea and
+ * the faded picture behind it are blue. Percentiles, so the odd HUD pixel doesn't stretch it.
+ */
+export function islandBox(shot: GrayShot): { x0: number; y0: number; x1: number; y1: number } | null {
+  const { width: W, height: H, rgb } = shot
+  const xs: number[] = []
+  const ys: number[] = []
+  for (let y = Math.floor(H * 0.08); y < Math.floor(H * 0.92); y++) {
+    for (let x = Math.floor(W * 0.2); x < Math.floor(W * 0.8); x++) {
+      const i = (y * W + x) * 3
+      const r = rgb[i]
+      const g = rgb[i + 1]
+      const b = rgb[i + 2]
+      if ((r > b + 15 || g > b + 20) && Math.max(r, g) > 60) {
+        xs.push(x)
+        ys.push(y)
+      }
+    }
+  }
+  const n = xs.length
+  if (n < W * H * 0.01) return null
+  xs.sort((a, b) => a - b)
+  ys.sort((a, b) => a - b)
+  const p = (a: number[], q: number): number => a[Math.min(n - 1, Math.floor(n * q))]
+  const box = { x0: p(xs, 0.01) * shot.scale, x1: p(xs, 0.99) * shot.scale, y0: p(ys, 0.01) * shot.scale, y1: p(ys, 0.99) * shot.scale }
+  const bw = box.x1 - box.x0
+  const bh = box.y1 - box.y0
+  // The island is about as wide as tall; anything else is the map half-loaded or covered
+  if (bw < 50 || bh < 50 || bw / bh < 0.85 || bw / bh > 1.3) return null
+  return box
+}
+
 /** Centre of the marker's colour inside the map (the middle of the screen), screen coordinates */
 export function markerOnMap(shot: GrayShot): { x: number; y: number } | null {
   // The map only: side panels (legend, match info) and the top bar share the marker's colour

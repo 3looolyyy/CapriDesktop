@@ -31,6 +31,9 @@ export interface FortniteRoute {
   mapZoom?: number
   /** Where the place is on the screen with the map all the way out, last time it was found clearly */
   mapSpot?: { x: number; y: number }
+  /** Where the route starts as a fraction of the island's box on the zoomed-out map (the box moves
+   * from match to match, the island inside it doesn't) */
+  islandSpot?: { x: number; y: number }
   /** A recording of the player doing the route (file in userData/fortnite-routes) */
   recording?: string
 }
