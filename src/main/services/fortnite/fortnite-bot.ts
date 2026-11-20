@@ -52,6 +52,8 @@ class FortniteBot {
   private armed: { name: string; poi: string } | null = null
   private recordingState: { name: string; poi: string; map: MapReading; anchorHeading: number | null; marks: ChestMark[]; timer: NodeJS.Timeout } | null = null
   private recordBusy = false
+  /** Which run owns the state (a late finish of an older one must not stop a newer one) */
+  private runToken = 0
   /** Compass bearing from where she jumped to the place, read off the map */
   private jumpBearing: number | null = null
   /** The marker really went on the map this match (checked on screen) */
@@ -128,6 +130,7 @@ class FortniteBot {
     if (!(await fortniteInput.available())) return { ok: false, reason: 'input' }
     if (!(await fortniteInput.focus(this.config.processName))) return { ok: false, reason: 'game' }
     this.stopWatching()
+    this.runToken++
     this.stopped = false
     this.sessionChests = 0
     this.sessionMatches = 0
@@ -154,6 +157,7 @@ class FortniteBot {
     if (this.running) return false
     this.config = loadFortniteConfig()
     if (!(await fortniteInput.focus(this.config.processName))) return false
+    const run = ++this.runToken
     this.stopped = false
     try {
       await this.leave()
@@ -161,8 +165,11 @@ class FortniteBot {
     } catch {
       return false
     } finally {
-      this.stopped = true
-      this.phase = 'idle'
+      // A match loop started meanwhile owns the state now: don't stop it
+      if (this.runToken === run) {
+        this.stopped = true
+        this.phase = 'idle'
+      }
     }
   }
 
@@ -242,6 +249,7 @@ class FortniteBot {
   // ---------- the loop ----------
 
   private async loop(route: FortniteRoute): Promise<void> {
+    const run = this.runToken
     try {
       for (;;) {
         try {
@@ -273,9 +281,11 @@ class FortniteBot {
         this.speak(this.es ? '[sad] Algo salió mal en Fortnite y frené. Fijate la consola.' : '[sad] Something went wrong in Fortnite, so I stopped. Check the console.')
       }
     } finally {
-      await fortniteInput.releaseAll()
-      this.stopped = true
-      this.phase = 'idle'
+      if (this.runToken === run) {
+        await fortniteInput.releaseAll()
+        this.stopped = true
+        this.phase = 'idle'
+      }
     }
   }
 
