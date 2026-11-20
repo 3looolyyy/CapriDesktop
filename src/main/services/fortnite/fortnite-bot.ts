@@ -428,6 +428,9 @@ class FortniteBot {
    */
   private async zoomOutMap(): Promise<void> {
     const { w, h } = screenSize()
+    // "Restablecer" (Shift on the open map) first: the map keeps its pan and zoom during a match
+    await fortniteInput.tap(this.config.keys.sprint)
+    await sleep(400)
     await fortniteInput.wheel(-this.config.mapZoomOutNotches, w / 2, h / 2)
     await sleep(500)
     // The zoom animates: wait until two looks in a row match, or a picture taken mid-zoom gets a
