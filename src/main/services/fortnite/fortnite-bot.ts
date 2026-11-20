@@ -610,6 +610,8 @@ class FortniteBot {
     this.lastNavDistance = null
     // Where she was last seen on the map: the bus when she jumped
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
+    this.playerSeenAt = Date.now()
+    let forwardHeld = true
     // First look with the camera level: face the marker
     const first = await this.navigateByMap()
     lastNav = Date.now()
@@ -634,9 +636,16 @@ class FortniteBot {
           if (marker.distance < closest - 2) {
             closest = marker.distance
             closestAt = Date.now()
-          } else if (Date.now() - closestAt > 8000) {
+          } else if (marker.distance < 100 && Date.now() - closestAt > 8000) {
             this.log('Glide: the metres stopped going down, she has landed', marker.distance, 'm away')
             break
+          }
+          // Below her (lower part of the screen): let go of forward and come down on top of it instead
+          // of flying past; ahead: forward again
+          const below = marker.y > h * 0.7 && marker.x > w * 0.25 && marker.x < w * 0.75
+          if (below === forwardHeld) {
+            forwardHeld = !below
+            await fortniteInput.key(this.config.keys.forward, forwardHeld)
           }
           const edge = marker.x < w * 0.06 || marker.x > w * 0.94
           if (edge) {
@@ -683,6 +692,7 @@ class FortniteBot {
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
   private playerOnMap: { x: number; y: number } | null = null
+  private playerSeenAt = 0
 
   /**
    * Opens the map, finds her arrow (where she is and which way the camera faces), turns towards the
@@ -703,13 +713,17 @@ class FortniteBot {
     // Near where she was last time beats a better shape somewhere else; far away, only a clear arrow
     // (another white icon once sent her the wrong way)
     // Between two looks she moves a few dozen pixels on the map: anything farther is another icon
-    const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.05) : []
+    // (more the longer since the last look: gliding she covers a lot)
+    const secs = this.playerSeenAt ? (Date.now() - this.playerSeenAt) / 1000 : 10
+    const reach = w * (0.03 + 0.005 * secs)
+    const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < reach) : []
     let pick = near[0] || (this.playerOnMap ? undefined : good.find((c) => c.iou >= 0.7))
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
     }
     this.playerOnMap = { x: pick.x, y: pick.y }
+    this.playerSeenAt = Date.now()
     // Self-calibration: the last turn asked for vs how much the arrow really turned since. The mouse
     // sensitivity in the game decides how far a count turns the camera, and it can't be known ahead
     if (this.lastNav && this.yawSinceNav === this.lastNav.turn && Math.abs(this.lastNav.turn) >= 20) {
@@ -915,7 +929,7 @@ class FortniteBot {
     let sprinting = false
     let lost = 0
     try {
-      while (Date.now() - started < 60_000) {
+      while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
         let marker = await findMarkerText(this.lang)
         if (!marker) {
@@ -936,9 +950,9 @@ class FortniteBot {
         lost = 0
         const d = marker.distance
         if (d != null) {
-          if (d <= this.config.anchorDistance) break
+          if (d <= Math.max(3, this.config.anchorDistance)) break
           // It got close and then started growing: she walked past it, this is as close as it gets
-          if (best <= 3 && d > best + 1) break
+          if (best <= 6 && d > best + 1) break
           best = Math.min(best, d)
         }
         await this.turn(((marker.x - w / 2) / (w / 2)) * 40, 0)
@@ -963,7 +977,7 @@ class FortniteBot {
       await fortniteInput.key(k.forward, false)
       await fortniteInput.key(k.sprint, false)
     }
-    const reached = best <= Math.max(3, this.config.anchorDistance + 2)
+    const reached = best <= Math.max(6, this.config.anchorDistance + 2)
     this.log(reached ? 'At the start of the route, closest' : 'Did not reach the start of the route, closest', best, 'm')
     return reached
   }
@@ -977,8 +991,8 @@ class FortniteBot {
     }
     // Twice: the first try may start while she's still coming down
     let reached = await this.walkToAnchor()
-    if (!reached) {
-      await this.wait(3000)
+    for (let i = 0; i < 2 && !reached; i++) {
+      await this.wait(2000)
       reached = await this.walkToAnchor()
     }
     if (!reached) {
