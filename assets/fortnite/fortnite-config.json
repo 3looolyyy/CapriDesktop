@@ -32,6 +32,7 @@
       "battle bus"
     ],
     "leave": [
+      "regresar a la sala",
       "abandonar partida",
       "salir de la partida",
       "leave match",
@@ -47,6 +48,7 @@
       "leave"
     ],
     "eliminated": [
+      "regresar a la sala",
       "volver al vestibulo",
       "return to lobby",
       "eliminado por",
