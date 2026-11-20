@@ -129,6 +129,19 @@ class FortniteBot {
   /** Starts the match loop. A reason when it can't start */
   /** Testing: the next match she only flies to the place and lands, then stops */
   public landOnly = false
+  /** Testing: landing spots to try one per match (fractions of the island's box); null = normal play */
+  public trialSpots: { x: number; y: number }[] | null = null
+  private trialIndex = 0
+  private trialSpot: { x: number; y: number } | null = null
+  /** The glider out as soon as she leaves the bus when the target is far */
+  public earlyGlider = false
+
+  /** How far the marker is once she's down: the last reading in the air if fresh, else a new look */
+  private async landingDistance(): Promise<number | null> {
+    const last = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 15_000 ? this.glideMarkerM.m : null
+    const now = this.markerPlaced ? await findMarkerText(this.lang, last) : null
+    return now?.distance ?? last
+  }
 
   public async start(routeName?: string): Promise<{ ok: boolean; reason?: string; route?: FortniteRoute }> {
     if (process.platform !== 'win32') return { ok: false, reason: 'windows' }
@@ -286,8 +299,29 @@ class FortniteBot {
       for (;;) {
         try {
           await this.lobby()
-          await this.bus(route)
+          let flyTo = route
+          if (this.trialSpots?.length) {
+            // Trying landing spots: the next one in turn, half the matches with the glider out early
+            const i = this.trialIndex++ % (this.trialSpots.length * 2)
+            this.trialSpot = this.trialSpots[i % this.trialSpots.length]
+            this.earlyGlider = i >= this.trialSpots.length
+            flyTo = { ...route, islandSpot: this.trialSpot, recording: undefined }
+            this.log('Trial: spot', this.trialSpot, 'early glider', this.earlyGlider)
+          }
+          await this.bus(flyTo)
           await this.glide()
+          const landedM = await this.landingDistance()
+          if (this.trialSpots) {
+            this.log('Trial result:', JSON.stringify({ spot: this.trialSpot, earlyGlider: this.earlyGlider, landedM, jumpPx: Math.round(this.jumpDistancePx) }))
+            await this.leave()
+            continue
+          }
+          if (!this.landOnly && (landedM == null || landedM > 150)) {
+            this.log('Landed too far from the start:', landedM, 'm; leaving for another match')
+            this.speak(this.es ? '[curious] Caí muy lejos del punto. Salgo y busco otra partida.' : '[curious] Landed too far from the start. Leaving for another match.')
+            await this.leave()
+            continue
+          }
           if (this.landOnly) {
             // Testing a new start: she only lands; the user records the route from here
             this.log('Land only: landed, stopping here')
@@ -742,6 +776,12 @@ class FortniteBot {
     pitch = far > 0 && far < w * 0.05 ? 70 : 20
     await this.turn(0, pitch)
     await this.key(this.config.keys.forward, true)
+    // Far away: the glider out at once (Space) — it comes down slower than a skydive, so it reaches farther
+    if (this.earlyGlider && far > w * 0.06) {
+      await sleep(1500)
+      await this.tap(this.config.keys.jump)
+      this.log('Glide: glider out early, target', Math.round(far), 'px away')
+    }
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
         this.check()

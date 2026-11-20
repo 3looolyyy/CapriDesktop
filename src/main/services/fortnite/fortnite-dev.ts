@@ -26,6 +26,10 @@ export function startFortniteDevRoute(): void {
     try {
       if (url.pathname === '/play') {
         fortniteBot.landOnly = url.searchParams.get('landonly') === '1'
+        // trials=x,y;x,y — landing spots to try in turn (fractions of the island's box)
+        const trials = url.searchParams.get('trials')
+        fortniteBot.trialSpots = trials ? trials.split(';').map((p) => { const [x, y] = p.split(',').map(Number); return { x, y } }) : null
+        fortniteBot.earlyGlider = url.searchParams.get('early') === '1'
       }
       if (url.pathname === '/play') return send(await fortniteBot.start(url.searchParams.get('route') || undefined).then((r) => ({ ok: r.ok, reason: r.reason, route: r.route?.name })))
       if (url.pathname === '/stop') {
