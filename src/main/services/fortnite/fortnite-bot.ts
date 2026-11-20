@@ -727,7 +727,7 @@ class FortniteBot {
     lastNav = Date.now()
     // Diving: steep when the marker is right below, less when it's far
     const far = first ? first.distance : this.jumpDistancePx
-    pitch = far > 0 && far < w * 0.05 ? 70 : 40
+    pitch = far > 0 && far < w * 0.05 ? 70 : 20
     await this.turn(0, pitch)
     await this.key(this.config.keys.forward, true)
     try {
@@ -779,8 +779,13 @@ class FortniteBot {
           } else {
             const offX = (marker.x - w / 2) / (w / 2)
             const offY = (marker.y - h * 0.62) / (h / 2)
-            await this.turn(offX * 40, offY * 25)
-            pitch += offY * 25
+            // Far away she stays nearly level: diving after the label dropped her so fast the glider
+            // opened low and short of the start; only close to it does she look down to land on it
+            const lo = marker.distance > 120 ? 5 : 0
+            const hi = marker.distance > 120 ? 25 : 85
+            const next = Math.max(lo, Math.min(hi, pitch + offY * 25))
+            await this.turn(offX * 40, next - pitch)
+            pitch = next
           }
         } else if (this.mapTarget && Date.now() - lastNav > 5000 && !(this.lastNavDistance != null && this.lastNavDistance < w * 0.025)) {
           // Out of sight: a look at the map (her arrow: where she is, which way she faces)
