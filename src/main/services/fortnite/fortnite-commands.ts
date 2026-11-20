@@ -65,7 +65,7 @@ export async function handleFortniteCommand(text: string): Promise<{ handled: bo
     return {
       handled: true,
       reply: res.ok
-        ? s ? '[happy] Listo, guardé este punto y hacia dónde mirás como el inicio del recorrido.' : '[happy] Done: this spot and the way you face are the start of the route now.'
+        ? s ? '[happy] Listo, guardé hacia dónde mirás como la dirección de inicio del recorrido.' : '[happy] Done: the way you face is where the route starts now.'
         : s ? `[sad] No pude guardarlo (${res.reason}). Fijate de estar en la partida con Fortnite adelante.` : `[sad] I couldn't save it (${res.reason}). Make sure you're in a match with Fortnite in front.`
     }
   }

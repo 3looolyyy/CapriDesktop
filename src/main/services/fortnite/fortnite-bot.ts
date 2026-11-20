@@ -1184,6 +1184,12 @@ class FortniteBot {
 
   // ---------- fixing a route's start ----------
 
+  /** Which way the camera faces now (testing) */
+  public async headingNow(): Promise<number | null> {
+    this.config = loadFortniteConfig()
+    return this.cameraHeading()
+  }
+
   /** Opens the map all the way out, saves a picture of it (testing: to see where things are), closes it */
   public async mapShot(): Promise<string | null> {
     this.config = loadFortniteConfig()
@@ -1248,15 +1254,10 @@ class FortniteBot {
     this.config = loadFortniteConfig()
     if (!(await fortniteInput.focus(this.config.processName))) return { ok: false, reason: 'game' }
     const heading = await this.cameraHeading()
-    await fortniteInput.tap(this.config.keys.map)
-    await sleep(1300)
-    await this.zoomOutMap()
-    const arrows = await findPlayerArrowOnMap()
-    await fortniteInput.tap(this.config.keys.map)
-    await sleep(600)
-    const me = arrows.find((a) => a.iou >= 0.65)
-    if (!me) return { ok: false, reason: 'arrow' }
-    const res = await this.setRouteStart(routeName, { x: me.x, y: me.y }, heading)
+    if (heading == null) return { ok: false, reason: 'heading' }
+    // The spot comes from the bus-time map picture (late in a match the storm tints the map and a
+    // picture cut then isn't found on the bus); here only the way she faces is saved
+    const res = await this.setRouteStart(routeName, null, heading)
     return res.ok ? { ok: true } : { ok: false, reason: res.reason }
   }
 
