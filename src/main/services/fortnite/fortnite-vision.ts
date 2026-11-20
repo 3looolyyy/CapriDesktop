@@ -604,7 +604,7 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
  * this match. Leaves out the HUD panels (match info on the left, minimap, inventory). The one
  * closest to the middle of the screen wins.
  */
-export async function findMarkerText(lang?: string, expected?: number | null): Promise<MarkerSighting | null> {
+export async function findMarkerText(lang?: string, expected?: number | null, maxM?: number): Promise<MarkerSighting | null> {
   const { w, h } = screenSize()
   // From the top: far ahead, the marker's label sits right under the compass
   const lines = await readText({ x: 0, y: Math.round(h * 0.035), w, h: Math.round(h * 0.955) }, lang)
@@ -642,6 +642,12 @@ export async function findMarkerText(lang?: string, expected?: number | null): P
     }
     // At 1280 wide her pin is ~60 blue pixels; a few stray ones are sky or water
     if (blue >= 12) blues.push({ s: { x: Math.round(line.x + line.w / 2), y: Math.round(line.y - line.h), distance: m }, blue })
+  }
+  // On the ground near the start: labels far away are other objectives (a fruit "224 m" once took over)
+  if (maxM != null) {
+    const near = blues.filter((b) => b.s.distance! <= maxM)
+    blues.length = 0
+    blues.push(...near)
   }
   if (!blues.length) return null
   // Other objectives can carry a blue pin too: the one whose metres follow the last reading is hers

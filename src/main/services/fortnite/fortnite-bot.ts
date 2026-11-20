@@ -1094,7 +1094,9 @@ class FortniteBot {
     let best = Infinity
     // Right after landing, the metres last read on her marker: other labels nearby (another
     // objective "45 m") then don't pass for it
-    let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 60_000 ? this.glideMarkerM.m : null
+    // Only a fresh reading: the last one in the air (180 m) once let a 224 m fruit pass for the marker
+    // that was really 21 m away after landing
+    let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 8_000 ? this.glideMarkerM.m : null
     this.glideMarkerM = null
     let walking = false
     let sprinting = false
@@ -1106,7 +1108,7 @@ class FortniteBot {
     try {
       while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
-        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected)
+        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) || expected != null ? undefined : 150)
         if (!marker) {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
           if (seen && seen.distance != null) marker = seen
