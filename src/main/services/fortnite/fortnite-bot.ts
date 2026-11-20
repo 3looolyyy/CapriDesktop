@@ -796,6 +796,15 @@ class FortniteBot {
           this.log('Glide: ignoring a close reading with no history', marker.distance, 'm')
           marker = null
         }
+        // The map says how far it really is (~2.5 m per pixel zoomed out): a label far closer than that is
+        // another objective ("83 m", "46 m", "12 m" once while the map said ~1 km, and she stopped steering)
+        if (marker?.distance != null && this.lastNavDistance != null && Date.now() - lastNav < 15000) {
+          const fromMap = this.lastNavDistance * 2.5
+          if (fromMap > 100 && marker.distance < fromMap * 0.5) {
+            this.log('Glide: ignoring', marker.distance, 'm, the map says ~', Math.round(fromMap), 'm')
+            marker = null
+          }
+        }
         if (marker?.distance != null) {
           lastMarkerM = marker.distance
           lastMarkerAt = Date.now()
