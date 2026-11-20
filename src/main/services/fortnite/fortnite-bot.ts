@@ -597,6 +597,7 @@ class FortniteBot {
     let pitch = 0
     let lostSince = 0
     this.lastNav = null
+    this.lastNavDistance = null
     // Where she was last seen on the map: the bus when she jumped
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
     // First look with the camera level: face the marker
@@ -637,7 +638,7 @@ class FortniteBot {
             await this.turn(offX * 40, offY * 25)
             pitch += offY * 25
           }
-        } else if (this.mapTarget && Date.now() - lastNav > 5000) {
+        } else if (this.mapTarget && Date.now() - lastNav > 5000 && !(this.lastNavDistance != null && this.lastNavDistance < w * 0.025)) {
           // Out of sight: a look at the map (her arrow: where she is, which way she faces)
           const nav = await this.navigateByMap()
           lastNav = Date.now()
@@ -667,6 +668,7 @@ class FortniteBot {
 
   /** The last map look (her facing then, the turn asked) and every yaw turn since, for self-calibration */
   private lastNav: { heading: number; turn: number } | null = null
+  private lastNavDistance: number | null = null
   private yawSinceNav = 0
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
@@ -682,15 +684,17 @@ class FortniteBot {
     await this.tap(this.config.keys.map)
     await sleep(900)
     await this.zoomOutMap()
-    // The marker pin is white too; it isn't her
-    const candidates = await findPlayerArrowOnMap([{ x: this.mapTarget.x, y: this.mapTarget.y, r: w * 0.025 }])
+    // The marker pin is white too; it isn't her. Only right on the pin (its body sits just above the
+    // point): close to the marker her own arrow is there too, and a wide berth hid it
+    const candidates = await findPlayerArrowOnMap([{ x: this.mapTarget.x, y: this.mapTarget.y - w * 0.006, r: w * 0.007 }])
     await this.tap(this.config.keys.map)
     await sleep(250)
     const good = candidates.filter((c) => c.iou >= 0.55)
     // Near where she was last time beats a better shape somewhere else; far away, only a clear arrow
     // (another white icon once sent her the wrong way)
-    const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.08) : []
-    let pick = near[0] || good.find((c) => c.iou >= 0.7)
+    // Between two looks she moves a few dozen pixels on the map: anything farther is another icon
+    const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.05) : []
+    let pick = near[0] || (this.playerOnMap ? undefined : good.find((c) => c.iou >= 0.7))
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
@@ -716,6 +720,12 @@ class FortniteBot {
     const bearing = mapBearing(pick, this.mapTarget)
     const distance = Math.round(Math.hypot(pick.x - this.mapTarget.x, pick.y - this.mapTarget.y))
     const turn = headingDelta(pick.heading, bearing)
+    // Almost there, a sudden about-turn is a misread, not her overshooting by that much
+    if (this.lastNavDistance != null && this.lastNavDistance < w * 0.06 && Math.abs(turn) > 100) {
+      this.log('Map nav: ignoring a', Math.round(turn), 'degree turn this close to the marker', { x: pick.x, y: pick.y }, pick.iou)
+      return { distance: this.lastNavDistance, turn: 0 }
+    }
+    this.lastNavDistance = distance
     this.log('Map nav: at', { x: pick.x, y: pick.y }, 'facing', pick.heading, 'marker bearing', Math.round(bearing), 'turn', Math.round(turn), 'distance', distance, 'shape', pick.iou)
     await this.turn(turn, 0)
     this.lastNav = { heading: pick.heading, turn }
