@@ -19,7 +19,7 @@ import { lookAtScreen } from '../screen-worker'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -133,6 +133,20 @@ class FortniteBot {
     this.sessionMatches = 0
     void this.loop(route)
     return { ok: true, route }
+  }
+
+  /**
+   * The lobby's big "Jugar" button: the exact word, low on the left. Anywhere else the word can be a
+   * place on the map ("Playa...") or the top menu tab, which are no sign of being in the lobby.
+   */
+  private playButton(lines: Awaited<ReturnType<typeof readText>>): { x: number; y: number; w: number; h: number } | null {
+    const { w, h } = screenSize()
+    const wanted = this.config.words.play.map((p) => normalizeText(p))
+    for (const line of lines || []) {
+      if (!wanted.includes(normalizeText(line.text))) continue
+      if (line.x + line.w / 2 < w * 0.3 && line.y + line.h / 2 > h * 0.7) return line
+    }
+    return null
   }
 
   /** Leaves the current match and goes back to the lobby (testing) */
@@ -274,7 +288,7 @@ class FortniteBot {
       const lines = await readText(undefined, this.lang)
       // In the match: the bus prompt, or the match HUD (custom islands have no "Jump" prompt)
       if (findWords(lines, this.config.words.bus) || findWords(lines, this.config.words.inMatch || [])) return
-      const play = findWords(lines, this.config.words.play)
+      const play = this.playButton(lines)
       if (play && Date.now() - clickedAt > 20000) {
         await fortniteInput.click(play.x + play.w / 2, play.y + play.h / 2)
         clickedAt = Date.now()
@@ -530,8 +544,6 @@ class FortniteBot {
     let shotSaved = false
     let closest = Infinity
     let closestAt = Date.now()
-    let altitudeSeen = false
-    let altitudeMissing = 0
     let pitch = 0
     let lostSince = 0
     // Where she was last seen on the map: the bus when she jumped
@@ -547,21 +559,12 @@ class FortniteBot {
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
         this.check()
-        // Height on the left edge: zero or gone means she's down
-        const altitude = await readAltitudeLeft(this.lang)
-        if (altitude != null) {
-          altitudeSeen = true
-          altitudeMissing = 0
-        } else if (altitudeSeen) altitudeMissing++
-        if ((altitude != null && altitude <= 3) || altitudeMissing >= 3) {
-          this.log('Glide: landed (altitude', altitude, ')')
-          break
-        }
-        // The marker by its distance label, when it's in sight
+        // The marker by its distance label: on screen, or pinned to the screen edge on its side
+        // when it's out of view (then the turn towards it is the full half-screen)
         const marker = this.markerPlaced ? await findMarkerText(this.lang) : null
         if (Date.now() - lastLog > 2000) {
           lastLog = Date.now()
-          this.log('Glide', Math.round((Date.now() - started) / 1000), 's: altitude', altitude, 'marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
+          this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
         }
         if (marker && marker.distance != null) {
           lostSince = 0
@@ -573,10 +576,16 @@ class FortniteBot {
             this.log('Glide: the metres stopped going down, she has landed', marker.distance, 'm away')
             break
           }
-          const offX = (marker.x - w / 2) / (w / 2)
-          const offY = (marker.y - h * 0.62) / (h / 2)
-          await this.turn(offX * 40, offY * 25)
-          pitch += offY * 25
+          const edge = marker.x < w * 0.06 || marker.x > w * 0.94
+          if (edge) {
+            // Pinned to the edge: it's behind to that side; a big turn, the pitch stays
+            await this.turn(marker.x < w / 2 ? -60 : 60, 0)
+          } else {
+            const offX = (marker.x - w / 2) / (w / 2)
+            const offY = (marker.y - h * 0.62) / (h / 2)
+            await this.turn(offX * 40, offY * 25)
+            pitch += offY * 25
+          }
         } else if (this.mapTarget && Date.now() - lastNav > 5000) {
           // Out of sight: a look at the map (her arrow: where she is, which way she faces)
           const nav = await this.navigateByMap()
@@ -744,7 +753,7 @@ class FortniteBot {
     while (Date.now() - started < 90_000) {
       await this.ensureFocus()
       let lines = await readText(undefined, this.lang)
-      if (findWords(lines, this.config.words.play) && !findWords(lines, this.config.words.leave)) return
+      if (this.playButton(lines) && !findWords(lines, this.config.words.leave)) return
       let leave = findWords(lines, this.config.words.leave)
       if (!leave) {
         await this.tap(this.config.keys.menu)

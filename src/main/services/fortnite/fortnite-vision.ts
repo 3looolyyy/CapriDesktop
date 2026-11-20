@@ -573,14 +573,13 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
  */
 export async function findMarkerText(lang?: string): Promise<MarkerSighting | null> {
   const { w, h } = screenSize()
-  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.78) }, lang)
+  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.86) }, lang)
   let best: MarkerSighting | null = null
   let bestOff = Infinity
   for (const line of lines || []) {
     const cx = line.x + line.w / 2
     const cy = line.y + line.h / 2
     if (cx < w * 0.24 && cy < h * 0.55) continue // match info panel
-    if (cx < w * 0.09) continue // the altitude label rides the left edge
     if (cx > w * 0.78 && cy < h * 0.4) continue // minimap / legend
     const t = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0')
     const m = t.match(/^(\d{1,4})m$/)
