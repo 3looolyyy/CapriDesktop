@@ -685,6 +685,43 @@ const ARROW_REF: [number, number][] = (() => {
   return pts
 })()
 
+/**
+ * Her marker's blue pin on the minimap, relative to her arrow (screen pixels, north up): the
+ * minimap always shows both, unlike the distance label that slides to the screen edges. The pin's
+ * tip is the spot. Null when the pin isn't on the minimap.
+ */
+export async function findMinimapMarker(): Promise<{ dx: number; dy: number } | null> {
+  const { w, h } = screenSize()
+  const box = { x: Math.round(w * 0.854), y: Math.round(h * 0.028), w: Math.round(w * 0.13), h: Math.round(h * 0.24) }
+  const look = await lookAtScreen({ ...box, jpeg: true, maxSide: box.w, quality: 95 })
+  if (!look?.jpeg) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const { width: W, height: H } = image.getSize()
+  const bgra = image.toBitmap()
+  const k = W / box.w
+  const mask = new Uint8Array(W * H)
+  for (let i = 0; i < W * H; i++) {
+    const b = bgra[i * 4]
+    const g = bgra[i * 4 + 1]
+    const r = bgra[i * 4 + 2]
+    // The pin's saturated blue; the sea around is lighter and greener
+    if (b > 170 && r < 60 && g > 90 && g < 140 && b - g > 70) mask[i] = 1
+  }
+  const win = Math.max(6, Math.round((14 * w) / 1920 * k))
+  let best = { n: 0, x: 0, y: 0 }
+  for (let y = 0; y + win < H; y += 2) {
+    for (let x = 0; x + win < W; x += 2) {
+      let n = 0
+      for (let j = 0; j < win; j++) for (let i = 0; i < win; i++) n += mask[(y + j) * W + x + i]
+      if (n > best.n) best = { n, x: x + win / 2, y: y + win / 2 }
+    }
+  }
+  if (best.n < win * win * 0.3) return null
+  const sx = box.x + best.x / k
+  const sy = box.y + best.y / k + (10 * h) / 1080 // body of the pin to its tip
+  return { dx: sx - w * MINIMAP_ARROW.x, dy: sy - h * MINIMAP_ARROW.y }
+}
+
 /** Where the arrow sits (fractions of the screen) and how far around it to look */
 export const MINIMAP_ARROW = { x: 0.917, y: 0.1475, r: 0.018 }
 

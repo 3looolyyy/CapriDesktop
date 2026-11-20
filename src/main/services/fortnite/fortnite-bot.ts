@@ -20,7 +20,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { MarkerSighting } from './fortnite-vision'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -1147,10 +1147,28 @@ class FortniteBot {
           best = Math.min(best, d)
           expected = null
         }
-        const offX = (marker.x - w / 2) / (w / 2)
-        // Pinned to the bottom of the screen (with the little down arrow): it's behind her. Walking on
-        // took her past it and away
-        if (marker.y > screenSize().h * 0.88) {
+        let offX = (marker.x - w / 2) / (w / 2)
+        // Which way it is from the minimap first (the pin and her arrow are always there, north up);
+        // the label on screen slides to the edges and the bottom when it's close or behind
+        const mm = await findMinimapMarker()
+        const facing = mm ? await readMinimapHeading() : null
+        if (mm && facing && Math.hypot(mm.dx, mm.dy) > 2) {
+          const bearing = (Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI
+          const turnBy = headingDelta(facing.heading, (bearing + 360) % 360)
+          if (Math.abs(turnBy) > 25) {
+            if (walking) {
+              await fortniteInput.key(k.forward, false)
+              walking = false
+            }
+            await this.turn(turnBy, 0)
+            await this.wait(150)
+            progressAt = Date.now()
+            continue
+          }
+          offX = turnBy / 45
+        } else if (marker.y > screenSize().h * 0.88) {
+          // Pinned to the bottom of the screen (with the little down arrow): it's behind her. Walking on
+          // took her past it and away
           if (walking) {
             await fortniteInput.key(k.forward, false)
             walking = false
