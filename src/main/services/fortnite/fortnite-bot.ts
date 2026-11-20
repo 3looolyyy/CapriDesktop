@@ -327,6 +327,7 @@ class FortniteBot {
     this.jumpBearing = null
     this.jumpDistancePx = 0
     this.mapTarget = null
+    this.navRoute = route
     this.busMotion = null
     this.matchMarkerColor = null
     await this.wait(1500)
@@ -722,6 +723,8 @@ class FortniteBot {
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
   private playerOnMap: { x: number; y: number } | null = null
+  /** The route being flown to: its start is found again on each look at the map (the map pans) */
+  private navRoute: FortniteRoute | null = null
   private playerSeenAt = 0
 
   /**
@@ -734,6 +737,18 @@ class FortniteBot {
     await this.tap(this.config.keys.map)
     await sleep(900)
     await this.zoomOutMap()
+    // Each time the map opens it's panned differently (Restablecer centres it on her): the target is
+    // worked out again from the island's outline, and her arrow is the one near the middle
+    let panned = false
+    if (this.navRoute?.islandSpot) {
+      const shot = await grabGray(this.config.markerColor, 960)
+      const box = shot ? islandBox(shot) : null
+      if (box) {
+        const spot = this.navRoute.islandSpot
+        this.mapTarget = { x: Math.round(box.x0 + spot.x * (box.x1 - box.x0)), y: Math.round(box.y0 + spot.y * (box.y1 - box.y0)) }
+        panned = true
+      }
+    }
     // The marker pin is white too; it isn't her. Only right on the pin (its body sits just above the
     // point): close to the marker her own arrow is there too, and a wide berth hid it
     const candidates = await findPlayerArrowOnMap([{ x: this.mapTarget.x, y: this.mapTarget.y - w * 0.006, r: w * 0.007 }])
@@ -747,7 +762,9 @@ class FortniteBot {
     const secs = this.playerSeenAt ? (Date.now() - this.playerSeenAt) / 1000 : 10
     const reach = w * (0.03 + 0.005 * secs)
     const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < reach) : []
-    let pick = near[0] || (this.playerOnMap ? undefined : good.find((c) => c.iou >= 0.7))
+    const { h } = screenSize()
+    const centred = panned ? good.filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.05) : []
+    let pick = centred[0] || near[0] || (this.playerOnMap && !panned ? undefined : good.find((c) => c.iou >= 0.7))
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
