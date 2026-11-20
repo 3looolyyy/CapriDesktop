@@ -1116,7 +1116,11 @@ class FortniteBot {
         let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) || expected != null ? undefined : 150)
         if (!marker) {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
-          if (seen && seen.distance != null) marker = seen
+          // By colour the white text of other objectives passes too ("1163 m", "415 m" fruits once took
+          // over 7 m from the start): only metres that fit
+          const ref = Number.isFinite(best) ? best : expected
+          const fits = (m: number): boolean => (ref != null ? Math.abs(m - ref) <= Math.max(30, ref * 0.35) : m <= 150)
+          if (seen && seen.distance != null && fits(seen.distance)) marker = seen
         }
         if (!marker) {
           await this.checkEliminated()
