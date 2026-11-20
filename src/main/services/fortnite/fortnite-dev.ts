@@ -11,6 +11,7 @@
 import * as http from 'http'
 import { app } from 'electron'
 import { fortniteBot } from './fortnite-bot'
+import { findMinimapMarker, readMinimapHeading } from './fortnite-vision'
 
 const PORT = 25600
 
@@ -29,6 +30,7 @@ export function startFortniteDevRoute(): void {
         return send({ ok: true })
       }
       if (url.pathname === '/routehere') return send({ ok: await fortniteBot.routeHere(url.searchParams.get('route') || undefined, url.searchParams.get('m') != null ? Number(url.searchParams.get('m')) : undefined) })
+      if (url.pathname === '/minimap') return send({ pin: await findMinimapMarker(), arrow: await readMinimapHeading() })
       if (url.pathname === '/leave') return send({ ok: await fortniteBot.leaveMatch() })
       if (url.pathname === '/heading') return send({ heading: await fortniteBot.headingNow() })
       if (url.pathname === '/mapshot') return send({ file: await fortniteBot.mapShot() })

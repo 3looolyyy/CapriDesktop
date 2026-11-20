@@ -1151,10 +1151,11 @@ class FortniteBot {
         // Which way it is from the minimap first (the pin and her arrow are always there, north up);
         // the label on screen slides to the edges and the bottom when it's close or behind
         const mm = await findMinimapMarker()
-        const facing = mm ? await readMinimapHeading() : null
-        if (mm && facing && Math.hypot(mm.dx, mm.dy) > 2) {
+        // Her minimap arrow hides under the pin up close: then the compass
+        const facing = mm ? await this.cameraHeading() : null
+        if (mm && facing != null && Math.hypot(mm.dx, mm.dy) > 2) {
           const bearing = (Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI
-          const turnBy = headingDelta(facing.heading, (bearing + 360) % 360)
+          const turnBy = headingDelta(facing, (bearing + 360) % 360)
           if (Math.abs(turnBy) > 25) {
             if (walking) {
               await fortniteInput.key(k.forward, false)
