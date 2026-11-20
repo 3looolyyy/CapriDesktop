@@ -29,6 +29,14 @@ export function startFortniteDevRoute(): void {
         return send({ ok: true })
       }
       if (url.pathname === '/leave') return send({ ok: await fortniteBot.leaveMatch() })
+      if (url.pathname === '/mapshot') return send({ file: await fortniteBot.mapShot() })
+      if (url.pathname === '/setstart') {
+        const x = url.searchParams.get('x')
+        const y = url.searchParams.get('y')
+        const hd = url.searchParams.get('heading')
+        return send(await fortniteBot.setRouteStart(url.searchParams.get('route') || undefined, x && y ? { x: Number(x), y: Number(y) } : null, hd != null ? Number(hd) : null))
+      }
+      if (url.pathname === '/starthere') return send(await fortniteBot.routeStartsHere(url.searchParams.get('route') || undefined))
       if (url.pathname === '/status') return send({ running: fortniteBot.running, phase: fortniteBot.currentPhase, chests: fortniteBot.chests })
       res.writeHead(404)
       res.end()

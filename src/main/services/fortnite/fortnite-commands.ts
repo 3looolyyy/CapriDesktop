@@ -59,6 +59,17 @@ export async function handleFortniteCommand(text: string): Promise<{ handled: bo
 
   if (HOW_MANY.test(t) && (mentions || CHEST.test(t))) return { handled: true, reply: countLine() }
 
+  // "El recorrido empieza acá": standing at the start, facing where it starts
+  if (/(?:recorrido|ruta)\s+(?:empieza|arranca|comienza)\s+ac[aá]|(?:route|run)\s+starts\s+here/i.test(t)) {
+    const res = await fortniteBot.routeStartsHere()
+    return {
+      handled: true,
+      reply: res.ok
+        ? s ? '[happy] Listo, guardé este punto y hacia dónde mirás como el inicio del recorrido.' : '[happy] Done: this spot and the way you face are the start of the route now.'
+        : s ? `[sad] No pude guardarlo (${res.reason}). Fijate de estar en la partida con Fortnite adelante.` : `[sad] I couldn't save it (${res.reason}). Make sure you're in a match with Fortnite in front.`
+    }
+  }
+
   // "Grabá un recorrido en Brutal Bastion": the next F9 records what the player does
   if (CANCEL_RECORD.test(t) || (STOP.test(t) && (fortniteBot.recordingArmed || fortniteBot.isRecording))) {
     if (!fortniteBot.recordingArmed && !fortniteBot.isRecording) return { handled: false }

@@ -1179,6 +1179,84 @@ class FortniteBot {
     }
   }
 
+  // ---------- fixing a route's start ----------
+
+  /** Opens the map all the way out, saves a picture of it (testing: to see where things are), closes it */
+  public async mapShot(): Promise<string | null> {
+    this.config = loadFortniteConfig()
+    if (!(await fortniteInput.focus(this.config.processName))) return null
+    await fortniteInput.tap(this.config.keys.map)
+    await sleep(1300)
+    await this.zoomOutMap()
+    const { w, h } = screenSize()
+    const look = await lookAtScreen({ x: 0, y: 0, w, h, jpeg: true, maxSide: w, quality: 90 })
+    await fortniteInput.tap(this.config.keys.map)
+    if (!look?.jpeg) return null
+    const file = path.join(app.getPath('userData'), 'fortnite-debug', 'mapshot.jpg')
+    fs.writeFileSync(file, Buffer.from(look.jpeg, 'base64'))
+    return file
+  }
+
+  /**
+   * Sets where a route starts on the zoomed-out map (screen point) and, when given, which way it
+   * starts facing: the picture of the map around the point and the point itself are saved, so the
+   * marker goes exactly there on the bus.
+   */
+  public async setRouteStart(routeName: string | undefined, spot: { x: number; y: number } | null, heading: number | null): Promise<{ ok: boolean; reason?: string; spot?: { x: number; y: number }; heading?: number | null }> {
+    this.config = loadFortniteConfig()
+    const route = this.pickRoute(routeName)
+    if (!route?.recording) return { ok: false, reason: 'no recorded route' }
+    const recorded = loadRecordedRoute(route.recording)
+    if (!recorded) return { ok: false, reason: 'recording unreadable' }
+    if (!(await fortniteInput.focus(this.config.processName))) return { ok: false, reason: 'game' }
+    if (spot) {
+      await fortniteInput.tap(this.config.keys.map)
+      await sleep(1300)
+      await this.zoomOutMap()
+      const shot = await grabGray(this.config.markerColor)
+      await fortniteInput.tap(this.config.keys.map)
+      await sleep(600)
+      const template = shot ? cutMapTemplate(shot, spot.x, spot.y) : null
+      if (!template) return { ok: false, reason: 'map picture' }
+      recorded.mapTemplate = template
+      route.mapSpot = spot
+      route.mapZoom = 1
+    }
+    if (heading != null) recorded.anchorHeading = Math.round(heading)
+    saveRecordedRoute(route.name, recorded)
+    const saved = loadFortniteConfig()
+    const r = saved.routes.find((x) => x.name === route.name)
+    if (r) {
+      if (spot) {
+        r.mapSpot = spot
+        r.mapZoom = 1
+      }
+      saveFortniteConfig(saved)
+    }
+    this.log('Route start set:', route.name, { spot, heading: recorded.anchorHeading })
+    return { ok: true, spot: spot || route.mapSpot, heading: recorded.anchorHeading }
+  }
+
+  /**
+   * "El recorrido empieza acá": the player stands where the route starts, facing where it starts.
+   * Her arrow on the zoomed-out map gives the point; the minimap arrow gives the facing.
+   */
+  public async routeStartsHere(routeName?: string): Promise<{ ok: boolean; reason?: string }> {
+    this.config = loadFortniteConfig()
+    if (!(await fortniteInput.focus(this.config.processName))) return { ok: false, reason: 'game' }
+    const heading = await this.cameraHeading()
+    await fortniteInput.tap(this.config.keys.map)
+    await sleep(1300)
+    await this.zoomOutMap()
+    const arrows = await findPlayerArrowOnMap()
+    await fortniteInput.tap(this.config.keys.map)
+    await sleep(600)
+    const me = arrows.find((a) => a.iou >= 0.65)
+    if (!me) return { ok: false, reason: 'arrow' }
+    const res = await this.setRouteStart(routeName, { x: me.x, y: me.y }, heading)
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason }
+  }
+
   // ---------- counting while the user plays ----------
 
   /**
