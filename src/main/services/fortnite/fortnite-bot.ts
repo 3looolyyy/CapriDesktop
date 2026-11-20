@@ -154,7 +154,7 @@ class FortniteBot {
   }
 
   /** Testing: from wherever she stands in a match, walk to the marker and run the route */
-  public async routeHere(routeName?: string): Promise<boolean> {
+  public async routeHere(routeName?: string, expectM?: number): Promise<boolean> {
     if (this.running) return false
     this.config = loadFortniteConfig()
     const route = this.pickRoute(routeName)
@@ -162,6 +162,7 @@ class FortniteBot {
     const run = ++this.runToken
     this.stopped = false
     this.markerPlaced = true
+    this.glideMarkerM = expectM != null && Number.isFinite(expectM) ? { m: expectM, at: Date.now() } : null
     try {
       await this.runRoute(route)
       return true
