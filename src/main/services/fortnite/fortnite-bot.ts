@@ -524,7 +524,7 @@ class FortniteBot {
       const shot = await grabGray(this.config.markerColor, fine.shotWidth)
       const found = shot ? findMapTemplateAnyZoom(shot, fine, 0.45, 2.6) : null
       this.log('Map zoomed in: start found', found)
-      if (found && found.score >= 0.6) {
+      if (found && found.score >= 0.5) {
         const placed = await this.placeMarker({ x: found.x, y: found.y })
         if (shot) this.saveDebug('map-fine', shot.jpeg, { found, placed })
         await this.zoomOutMap()
@@ -687,7 +687,13 @@ class FortniteBot {
         // when it's out of view (then the turn towards it is the full half-screen)
         // Her marker's metres change smoothly: a reading far from the last one is another objective
         const expected = Date.now() - lastMarkerAt < 8000 ? lastMarkerM : null
-        const marker: MarkerSighting | null = this.markerPlaced ? await findMarkerText(this.lang, expected) : null
+        let marker: MarkerSighting | null = this.markerPlaced ? await findMarkerText(this.lang, expected) : null
+        // Out of the bus she's hundreds of metres up and away: a few metres with nothing before it is some
+        // other label (a "3 m" once made her stop steering 6 s after the jump and land in the sea)
+        if (marker?.distance != null && expected == null && marker.distance < 80 && Date.now() - started < 20000) {
+          this.log('Glide: ignoring a close reading with no history', marker.distance, 'm')
+          marker = null
+        }
         if (marker?.distance != null) {
           lastMarkerM = marker.distance
           lastMarkerAt = Date.now()
