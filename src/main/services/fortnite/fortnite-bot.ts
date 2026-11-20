@@ -234,6 +234,7 @@ class FortniteBot {
   }
 
   private async turn(deg: number, pitchDeg = 0): Promise<void> {
+    this.yawSinceNav += deg
     await this.ensureFocus()
     await fortniteInput.move(deg * this.config.countsPerDegree, pitchDeg * this.config.countsPerDegree)
   }
@@ -546,6 +547,7 @@ class FortniteBot {
     let closestAt = Date.now()
     let pitch = 0
     let lostSince = 0
+    this.lastNav = null
     // Where she was last seen on the map: the bus when she jumped
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
     // First look with the camera level: face the marker
@@ -614,6 +616,10 @@ class FortniteBot {
     await this.turn(0, -pitch)
   }
 
+  /** The last map look (her facing then, the turn asked) and every yaw turn since, for self-calibration */
+  private lastNav: { heading: number; turn: number } | null = null
+  private yawSinceNav = 0
+
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
   private playerOnMap: { x: number; y: number } | null = null
 
@@ -632,22 +638,39 @@ class FortniteBot {
     await this.tap(this.config.keys.map)
     await sleep(250)
     const good = candidates.filter((c) => c.iou >= 0.55)
-    let pick = good[0]
-    // Near where she was last time beats a slightly better shape somewhere else
-    if (this.playerOnMap && good.length > 1) {
-      const near = good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.12)
-      if (near.length) pick = near[0]
-    }
+    // Near where she was last time beats a better shape somewhere else; far away, only a clear arrow
+    // (another white icon once sent her the wrong way)
+    const near = this.playerOnMap ? good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.08) : []
+    let pick = near[0] || good.find((c) => c.iou >= 0.7)
     if (!pick) {
       this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
     }
     this.playerOnMap = { x: pick.x, y: pick.y }
+    // Self-calibration: the last turn asked for vs how much the arrow really turned since. The mouse
+    // sensitivity in the game decides how far a count turns the camera, and it can't be known ahead
+    if (this.lastNav && this.yawSinceNav === this.lastNav.turn && Math.abs(this.lastNav.turn) >= 20) {
+      const actual = headingDelta(this.lastNav.heading, pick.heading)
+      const ratio = this.lastNav.turn / actual
+      if (Math.sign(actual) === Math.sign(this.lastNav.turn) && ratio > 0.3 && ratio < 4) {
+        const before = this.config.countsPerDegree
+        const next = Math.round(before * (1 + (ratio - 1) * 0.8) * 10) / 10
+        this.config.countsPerDegree = next
+        try {
+          const saved = loadFortniteConfig()
+          saved.countsPerDegree = next
+          saveFortniteConfig(saved)
+        } catch {}
+        this.log('Calibration: asked', Math.round(this.lastNav.turn), 'turned', Math.round(actual), 'countsPerDegree', before, '->', next)
+      }
+    }
     const bearing = mapBearing(pick, this.mapTarget)
     const distance = Math.round(Math.hypot(pick.x - this.mapTarget.x, pick.y - this.mapTarget.y))
     const turn = headingDelta(pick.heading, bearing)
     this.log('Map nav: at', { x: pick.x, y: pick.y }, 'facing', pick.heading, 'marker bearing', Math.round(bearing), 'turn', Math.round(turn), 'distance', distance, 'shape', pick.iou)
     await this.turn(turn, 0)
+    this.lastNav = { heading: pick.heading, turn }
+    this.yawSinceNav = turn
     return { distance, turn }
   }
 

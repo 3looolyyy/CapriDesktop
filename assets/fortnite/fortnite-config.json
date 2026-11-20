@@ -13,7 +13,7 @@
   },
   "mapMarkerButton": "left",
   "mapZoomOutNotches": 15,
-  "countsPerDegree": 12,
+  "countsPerDegree": 28,
   "markerColor": {
     "r": 33,
     "g": 120,

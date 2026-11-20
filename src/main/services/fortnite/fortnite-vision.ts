@@ -573,9 +573,8 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
  */
 export async function findMarkerText(lang?: string): Promise<MarkerSighting | null> {
   const { w, h } = screenSize()
-  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.86) }, lang)
-  let best: MarkerSighting | null = null
-  let bestOff = Infinity
+  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.91) }, lang)
+  const labels: { line: ScreenLine; m: number }[] = []
   for (const line of lines || []) {
     const cx = line.x + line.w / 2
     const cy = line.y + line.h / 2
@@ -583,15 +582,38 @@ export async function findMarkerText(lang?: string): Promise<MarkerSighting | nu
     if (cx > w * 0.78 && cy < h * 0.4) continue // minimap / legend
     const t = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0')
     const m = t.match(/^(\d{1,4})m$/)
-    if (!m) continue
-    const off = Math.hypot(cx - w / 2, cy - h / 2)
-    if (off < bestOff) {
-      bestOff = off
-      // The icon sits just above its label
-      best = { x: Math.round(cx), y: Math.round(line.y - line.h), distance: Number(m[1]) }
+    if (m) labels.push({ line, m: Number(m[1]) })
+  }
+  if (!labels.length) return null
+  // Several things show their metres (quest items, other pins): hers is the one with the blue pin
+  // just left of the label
+  const look = await lookAtScreen({ x: 0, y: 0, w, h, jpeg: true, maxSide: 1280, quality: 85 })
+  if (!look?.jpeg) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const size = image.getSize()
+  const bgra = image.toBitmap()
+  const k = size.width / w
+  let best: MarkerSighting | null = null
+  let bestBlue = 0
+  for (const { line, m } of labels) {
+    const x0 = Math.max(0, Math.floor((line.x - w * 0.03) * k))
+    const x1 = Math.min(size.width - 1, Math.ceil((line.x + w * 0.004) * k))
+    const y0 = Math.max(0, Math.floor((line.y - h * 0.025) * k))
+    const y1 = Math.min(size.height - 1, Math.ceil((line.y + line.h + h * 0.005) * k))
+    let blue = 0
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = (y * size.width + x) * 4
+        if (bgra[i + 2] < 90 && bgra[i + 1] < 150 && bgra[i] > 150) blue++
+      }
+    }
+    if (blue > bestBlue) {
+      bestBlue = blue
+      best = { x: Math.round(line.x + line.w / 2), y: Math.round(line.y - line.h), distance: m }
     }
   }
-  return best
+  // At 1280 wide her pin is ~60 blue pixels; a few stray ones are sky or water
+  return bestBlue >= 12 ? best : null
 }
 
 /** Height above the ground while falling or gliding ("871 m", bottom left of the HUD); null when it isn't shown */
