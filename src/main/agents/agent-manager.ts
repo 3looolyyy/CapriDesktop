@@ -21,6 +21,7 @@ import { activeWindowService } from '../services/active-window-service'
 import { hasPendingResult, openPendingResult } from '../services/pending-result'
 import { capriCraftService } from '../services/minecraft/capri-craft-service'
 import { fortniteBot } from '../services/fortnite/fortnite-bot'
+import { startFortniteDevRoute } from '../services/fortnite/fortnite-dev'
 import { companionService } from '../services/minecraft/companion-service'
 
 /** Dev Mode tasks shorter than this finish quietly instead of popping Capri up with the wake-up line */
@@ -54,6 +55,7 @@ export class AgentManager extends EventEmitter {
     capriCraftService.setSpeaker((text) => this.setCompanionSpeech(text, Math.max(3500, text.length * 70), true))
     // What she says while she plays Fortnite on her own (matches, chests, the token)
     fortniteBot.setSpeaker((text) => this.setCompanionSpeech(text, Math.max(3500, text.length * 70), true))
+    startFortniteDevRoute()
     // Her body in your Minecraft world: what she narrates, and what you type in the game's chat goes to her like anything you say
     companionService.setup(
       (text) => this.setCompanionSpeech(text, Math.max(3500, text.length * 70), true),

@@ -19,7 +19,7 @@ import { lookAtScreen } from '../screen-worker'
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, readAltitude, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -133,6 +133,23 @@ class FortniteBot {
     this.sessionMatches = 0
     void this.loop(route)
     return { ok: true, route }
+  }
+
+  /** Leaves the current match and goes back to the lobby (testing) */
+  public async leaveMatch(): Promise<boolean> {
+    if (this.running) return false
+    this.config = loadFortniteConfig()
+    if (!(await fortniteInput.focus(this.config.processName))) return false
+    this.stopped = false
+    try {
+      await this.leave()
+      return true
+    } catch {
+      return false
+    } finally {
+      this.stopped = true
+      this.phase = 'idle'
+    }
   }
 
   public stop(): void {
@@ -508,50 +525,43 @@ class FortniteBot {
     this.phase = 'glide'
     const { w, h } = screenSize()
     const started = Date.now()
-    let lostSince = 0
-    let lastMapFix = Date.now()
+    let lastNav = 0
     let lastLog = 0
     let shotSaved = false
-    // Landed short: the metres stopped going down for a while
     let closest = Infinity
     let closestAt = Date.now()
-    // Facing the place first: the direction from where she jumped to it, read off the map (the
-    // compass reads best now, with the camera level)
-    let compassOk = false
-    if (this.jumpBearing != null) {
-      compassOk = await this.faceHeading(this.jumpBearing)
-      this.log('Glide: facing the map bearing', Math.round(this.jumpBearing), compassOk ? 'ok' : '(compass not readable)', 'map distance', Math.round(this.jumpDistancePx))
-    }
-    let lastCompassFix = Date.now()
-    let altitude: number | null = null
     let altitudeSeen = false
     let altitudeMissing = 0
-    // Diving: steep when the place is right below (she jumped on top of it), less when it's far
-    let pitch = this.jumpDistancePx > 0 && this.jumpDistancePx < w * 0.05 ? 70 : 40
+    let pitch = 0
+    let lostSince = 0
+    // Where she was last seen on the map: the bus when she jumped
+    this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
+    // First look with the camera level: face the marker
+    const first = await this.navigateByMap()
+    lastNav = Date.now()
+    // Diving: steep when the marker is right below, less when it's far
+    const far = first ? first.distance : this.jumpDistancePx
+    pitch = far > 0 && far < w * 0.05 ? 70 : 40
     await this.turn(0, pitch)
     await this.key(this.config.keys.forward, true)
     try {
       while (Date.now() - started < this.config.glideMaxMs) {
-        // The marker by its distance label (any colour); by colour only with metres next to it,
-        // since water, sky and clouds can share the colour
-        let marker = this.markerPlaced ? await findMarkerText(this.lang) : null
-        if (!marker && this.markerPlaced) {
-          const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
-          if (seen && seen.distance != null) marker = seen
-        }
-        // Height above the ground (HUD, bottom left): gone or zero means she's down
-        altitude = await readAltitude(this.lang)
+        this.check()
+        // Height on the left edge: zero or gone means she's down
+        const altitude = await readAltitudeLeft(this.lang)
         if (altitude != null) {
           altitudeSeen = true
           altitudeMissing = 0
         } else if (altitudeSeen) altitudeMissing++
+        if ((altitude != null && altitude <= 3) || altitudeMissing >= 3) {
+          this.log('Glide: landed (altitude', altitude, ')')
+          break
+        }
+        // The marker by its distance label, when it's in sight
+        const marker = this.markerPlaced ? await findMarkerText(this.lang) : null
         if (Date.now() - lastLog > 2000) {
           lastLog = Date.now()
           this.log('Glide', Math.round((Date.now() - started) / 1000), 's: altitude', altitude, 'marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
-        }
-        if ((altitude != null && altitude <= 3) || altitudeMissing >= 4) {
-          this.log('Glide: landed (altitude', altitude, ')')
-          break
         }
         if (marker && marker.distance != null) {
           lostSince = 0
@@ -565,48 +575,27 @@ class FortniteBot {
           }
           const offX = (marker.x - w / 2) / (w / 2)
           const offY = (marker.y - h * 0.62) / (h / 2)
-          // Proportional turn; a degree is countsPerDegree, half the screen is roughly 45 degrees
           await this.turn(offX * 40, offY * 25)
-        } else if (compassOk && this.jumpBearing != null) {
-          // Marker not in sight: hold the map's bearing on the compass
-          if (Date.now() - lastCompassFix > 3000) {
-            lastCompassFix = Date.now()
-            await this.faceHeading(this.jumpBearing)
+          pitch += offY * 25
+        } else if (this.mapTarget && Date.now() - lastNav > 5000) {
+          // Out of sight: a look at the map (her arrow: where she is, which way she faces)
+          const nav = await this.navigateByMap()
+          lastNav = Date.now()
+          if (nav && nav.distance < w * 0.012 && pitch < 85) {
+            // Right above it: straight down
+            await this.turn(0, 85 - pitch)
+            pitch = 85
           }
-        } else if (this.mapTarget) {
-          // Marker not in sight: every few seconds a look at the map says where she's going and
-          // where the marker is; the difference is the turn. No compass needed (it can't be read
-          // with the camera pointed at the ground). Only arriving, landing or the time limit end the flight
-          if (Date.now() - lastMapFix > 6000) {
-            const fix = await this.mapFix()
-            lastMapFix = Date.now()
-            if (fix) {
-              this.log('Glide map fix:', fix)
-              if (fix.distance < w * 0.012) {
-                // Right above it: straight down
-                if (pitch < 85) {
-                  await this.turn(0, 85 - pitch)
-                  pitch = 85
-                }
-              } else if (fix.travel != null) {
-                await this.turn(headingDelta(fix.travel, fix.bearing), 0)
-              }
-            }
-          }
-        } else {
-          // Not on screen: turn in place to find it, and if it's gone for long, we've landed on it
+        } else if (!this.mapTarget) {
           if (!lostSince) lostSince = Date.now()
           if (Date.now() - lostSince > 12000) break
-          await this.turn(45, 0)
         }
-        // One picture of the flight per match, to see the HUD (compass, marker label) when something is off
         if (!shotSaved && Date.now() - started > 8000) {
           shotSaved = true
-          const { w: sw, h: sh } = screenSize()
-          const look = await lookAtScreen({ x: 0, y: 0, w: sw, h: sh, jpeg: true, maxSide: 1600, quality: 85 })
+          const look = await lookAtScreen({ x: 0, y: 0, w, h, jpeg: true, maxSide: 1600, quality: 85 })
           if (look?.jpeg) this.saveDebug('glide', look.jpeg, { pitch })
         }
-        await this.wait(250)
+        await this.wait(200)
       }
     } finally {
       await fortniteInput.key(this.config.keys.forward, false)
@@ -616,49 +605,41 @@ class FortniteBot {
     await this.turn(0, -pitch)
   }
 
+  /** Where she was last seen on the map (to tell her arrow from other white icons) */
+  private playerOnMap: { x: number; y: number } | null = null
+
   /**
-   * In the air: opens the map, takes three pictures 0.7 s apart and closes it. Her icon is what
-   * moves (the bus is left out by where it should be now), so two moves give where she is and which
-   * way she's going; with the marker's place, the bearing to it and how far.
+   * Opens the map, finds her arrow (where she is and which way the camera faces), turns towards the
+   * marker and closes the map. No compass or text involved. The turn and distance, or null.
    */
-  private async mapFix(): Promise<{ at: { x: number; y: number }; travel: number | null; bearing: number; distance: number } | null> {
+  private async navigateByMap(): Promise<{ distance: number; turn: number } | null> {
     if (!this.mapTarget) return null
     const { w } = screenSize()
     await this.tap(this.config.keys.map)
     await sleep(900)
     await this.zoomOutMap()
-    const shots = [] as NonNullable<Awaited<ReturnType<typeof grabGray>>>[]
-    for (let i = 0; i < 3; i++) {
-      if (i) await sleep(700)
-      const shot = await grabGray(this.config.markerColor)
-      if (shot) shots.push(shot)
-    }
+    // The marker pin is white too; it isn't her
+    const candidates = await findPlayerArrowOnMap([{ x: this.mapTarget.x, y: this.mapTarget.y, r: w * 0.025 }])
     await this.tap(this.config.keys.map)
     await sleep(250)
-    if (shots.length < 3) return null
-    const exclude: { x: number; y: number; r: number }[] = []
-    if (this.busMotion) {
-      const dt = Date.now() - this.busMotion.at
-      exclude.push({ x: this.busMotion.x + this.busMotion.vx * dt, y: this.busMotion.y + this.busMotion.vy * dt, r: w * 0.08 })
+    const good = candidates.filter((c) => c.iou >= 0.55)
+    let pick = good[0]
+    // Near where she was last time beats a slightly better shape somewhere else
+    if (this.playerOnMap && good.length > 1) {
+      const near = good.filter((c) => Math.hypot(c.x - this.playerOnMap!.x, c.y - this.playerOnMap!.y) < w * 0.12)
+      if (near.length) pick = near[0]
     }
-    // The marker may pulse
-    exclude.push({ x: this.mapTarget.x, y: this.mapTarget.y, r: w * 0.012 })
-    const m1 = findMover(shots[0], shots[1], exclude)
-    const m2 = findMover(shots[1], shots[2], exclude)
-    const at = m2 || m1
-    if (!at) {
-      this.saveDebug('map-fix', shots[2].jpeg, { exclude })
+    if (!pick) {
+      this.log('Map nav: her arrow not found', candidates.slice(0, 3))
       return null
     }
-    const moved = m1 && m2 ? Math.hypot(m2.x - m1.x, m2.y - m1.y) : 0
-    // Too small a move gives no reliable direction (she's falling almost straight down)
-    const travel = m1 && m2 && moved >= w * 0.003 ? mapBearing(m1, m2) : null
-    return {
-      at: { x: at.x, y: at.y },
-      travel: travel == null ? null : Math.round(travel),
-      bearing: Math.round(mapBearing(at, this.mapTarget)),
-      distance: Math.round(Math.hypot(at.x - this.mapTarget.x, at.y - this.mapTarget.y))
-    }
+    this.playerOnMap = { x: pick.x, y: pick.y }
+    const bearing = mapBearing(pick, this.mapTarget)
+    const distance = Math.round(Math.hypot(pick.x - this.mapTarget.x, pick.y - this.mapTarget.y))
+    const turn = headingDelta(pick.heading, bearing)
+    this.log('Map nav: at', { x: pick.x, y: pick.y }, 'facing', pick.heading, 'marker bearing', Math.round(bearing), 'turn', Math.round(turn), 'distance', distance, 'shape', pick.iou)
+    await this.turn(turn, 0)
+    return { distance, turn }
   }
 
   private async runRoute(route: FortniteRoute): Promise<void> {
@@ -797,12 +778,19 @@ class FortniteBot {
     await sleep(150)
   }
 
+  /** Which way the camera looks: the minimap arrow first (no text reading), the compass labels if that fails */
+  private async cameraHeading(): Promise<number | null> {
+    const arrow = await readMinimapHeading()
+    if (arrow) return arrow.heading
+    return readHeading(this.config.compassRegion, this.lang)
+  }
+
   /** Turns until the compass says `target`. False when the compass can't be read */
   private async faceHeading(target: number | null): Promise<boolean> {
     if (target == null) return false
     for (let i = 0; i < 4; i++) {
       this.check()
-      const now = await readHeading(this.config.compassRegion, this.lang)
+      const now = await this.cameraHeading()
       if (now == null) {
         this.log('Compass not readable (wanted', Math.round(target), ')')
         return false
@@ -973,7 +961,7 @@ class FortniteBot {
       const map = await this.measureMap(armed.poi)
       const { w, h } = screenSize()
       await this.levelCamera()
-      const anchorHeading = await readHeading(this.config.compassRegion, this.lang)
+      const anchorHeading = await this.cameraHeading()
       if (!(await fortniteInput.recordStart())) {
         this.speak(this.es ? '[sad] No pude empezar a grabar.' : "[sad] I couldn't start recording.")
         return
@@ -993,7 +981,7 @@ class FortniteBot {
           const last = marks[marks.length - 1]
           if (t < 0 || (last && t - last.t < 2500)) return
           if (!(await findOnScreen(this.config.words.chest, prompt, this.lang))) return
-          const heading = await readHeading(this.config.compassRegion, this.lang)
+          const heading = await this.cameraHeading()
           marks.push({ t, heading })
           this.log('Recorded chest', marks.length, 'at', t, 'ms, heading', heading)
         } finally {

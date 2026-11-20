@@ -1,0 +1,41 @@
+/**
+ * Development only: a loopback route to drive Fortnite Capri from outside the app while testing
+ * (start a match loop, stop it, see what she's doing) without saying it out loud each time.
+ * Not started in an installed app.
+ *
+ *   GET http://127.0.0.1:25600/play[?route=Arlong%20Park]   same as "jugá Fortnite"
+ *   GET http://127.0.0.1:25600/stop                          same as "pará"
+ *   GET http://127.0.0.1:25600/status                        phase and chest count
+ */
+
+import * as http from 'http'
+import { app } from 'electron'
+import { fortniteBot } from './fortnite-bot'
+
+const PORT = 25600
+
+export function startFortniteDevRoute(): void {
+  if (app.isPackaged) return
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`)
+    const send = (body: unknown): void => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    try {
+      if (url.pathname === '/play') return send(await fortniteBot.start(url.searchParams.get('route') || undefined).then((r) => ({ ok: r.ok, reason: r.reason, route: r.route?.name })))
+      if (url.pathname === '/stop') {
+        fortniteBot.stop()
+        return send({ ok: true })
+      }
+      if (url.pathname === '/leave') return send({ ok: await fortniteBot.leaveMatch() })
+      if (url.pathname === '/status') return send({ running: fortniteBot.running, phase: fortniteBot.currentPhase, chests: fortniteBot.chests })
+      res.writeHead(404)
+      res.end()
+    } catch (err) {
+      send({ ok: false, error: (err as Error).message })
+    }
+  })
+  server.on('error', (err) => console.warn('[Fortnite] Dev route not started:', err.message))
+  server.listen(PORT, '127.0.0.1', () => console.log(`[Fortnite] Dev route on http://127.0.0.1:${PORT}`))
+}

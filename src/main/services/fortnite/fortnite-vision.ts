@@ -580,6 +580,7 @@ export async function findMarkerText(lang?: string): Promise<MarkerSighting | nu
     const cx = line.x + line.w / 2
     const cy = line.y + line.h / 2
     if (cx < w * 0.24 && cy < h * 0.55) continue // match info panel
+    if (cx < w * 0.09) continue // the altitude label rides the left edge
     if (cx > w * 0.78 && cy < h * 0.4) continue // minimap / legend
     const t = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0')
     const m = t.match(/^(\d{1,4})m$/)
@@ -600,6 +601,190 @@ export async function readAltitude(lang?: string): Promise<number | null> {
   const lines = await readText({ x: Math.round(w * 0.015), y: Math.round(h * 0.925), w: Math.round(w * 0.1), h: Math.round(h * 0.06) }, lang)
   for (const line of lines || []) {
     const m = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0').match(/(\d{1,4})m/)
+    if (m) return Number(m[1])
+  }
+  return null
+}
+
+// ---------- heading from the minimap arrow ----------
+
+/**
+ * The player's arrow in the minimap (north-up, the arrow turns with the camera), as white pixels
+ * around its centre, in tenths of a pixel of a 1600-wide screen. Taken from a capture where the
+ * compass read 19 degrees.
+ */
+const ARROW_REF_HEADING = 19
+const ARROW_REF: [number, number][] = (() => {
+  const raw = [28,-68,18,-58,28,-58,8,-48,18,-48,28,-48,-2,-38,8,-38,18,-38,-12,-28,-2,-28,8,-28,18,-28,28,-28,-22,-18,-12,-18,-2,-18,8,-18,18,-18,28,-18,-32,-8,-22,-8,-12,-8,-2,-8,8,-8,18,-8,28,-8,-42,2,-32,2,-22,2,-12,2,-2,2,8,2,18,2,28,2,-52,12,-42,12,-32,12,-22,12,-12,12,-2,12,8,12,18,12,-52,22,-42,22,-32,22,-22,22,-12,22,-2,22,8,22,18,22,28,22,-42,32,8,32,18,32,28,32,8,42,18,42,8,52,18,52,28,52,28,62]
+  const pts: [number, number][] = []
+  for (let i = 0; i < raw.length; i += 2) pts.push([raw[i] / 10, raw[i + 1] / 10])
+  return pts
+})()
+
+/** Where the arrow sits (fractions of the screen) and how far around it to look */
+export const MINIMAP_ARROW = { x: 0.917, y: 0.1475, r: 0.018 }
+
+/**
+ * Which way the camera looks (0 = north), from the minimap arrow: the reference arrow is turned
+ * degree by degree until it lies on the white pixels seen now. No text reading involved, so sky,
+ * sand or overlays behind the compass don't matter. Null when the arrow isn't there.
+ */
+export async function readMinimapHeading(): Promise<{ heading: number; overlap: number } | null> {
+  const { w, h } = screenSize()
+  const r = Math.round(w * MINIMAP_ARROW.r)
+  const box = { x: Math.round(w * MINIMAP_ARROW.x) - r, y: Math.round(h * MINIMAP_ARROW.y) - r, w: r * 2, h: r * 2 }
+  const look = await lookAtScreen({ ...box, jpeg: true, maxSide: r * 2, quality: 95 })
+  if (!look?.jpeg) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const size = image.getSize()
+  const bgra = image.toBitmap()
+  const white: [number, number][] = []
+  for (let y = 0; y < size.height; y++) {
+    for (let x = 0; x < size.width; x++) {
+      const i = (y * size.width + x) * 4
+      const b = bgra[i]
+      const g = bgra[i + 1]
+      const rr = bgra[i + 2]
+      const lo = Math.min(rr, g, b)
+      if (lo > 200 && Math.max(rr, g, b) - lo < 35) white.push([x, y])
+    }
+  }
+  // The reference was 62 pixels on a 1600-wide screen; scaled by area
+  const k = (w / 1600) * (size.width / (r * 2))
+  if (white.length < 20 * k * k || white.length > 160 * k * k) return null
+  const mx = white.reduce((s, p) => s + p[0], 0) / white.length
+  const my = white.reduce((s, p) => s + p[1], 0) / white.length
+  const seen = new Set<string>()
+  for (const [x, y] of white) {
+    const qx = Math.round(x - mx)
+    const qy = Math.round(y - my)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) seen.add(`${qx + dx},${qy + dy}`)
+  }
+  const scores: number[] = []
+  for (let deg = 0; deg < 360; deg += 2) {
+    const a = (deg * Math.PI) / 180
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    let hit = 0
+    for (const [x, y] of ARROW_REF) {
+      const sx = x * k
+      const sy = y * k
+      if (seen.has(`${Math.round(sx * c - sy * s)},${Math.round(sx * s + sy * c)}`)) hit++
+    }
+    scores.push(hit / ARROW_REF.length)
+  }
+  // Several angles tie at the top: the middle of the longest run of them is the answer
+  const best = Math.max(...scores)
+  if (best < 0.8) return null
+  let runStart = -1
+  let bestRun = { start: 0, len: 0 }
+  for (let i = 0; i < scores.length * 2; i++) {
+    const top = scores[i % scores.length] >= best - 0.02
+    if (top && runStart < 0) runStart = i
+    if ((!top || i === scores.length * 2 - 1) && runStart >= 0) {
+      const len = i - runStart
+      if (len > bestRun.len && len <= scores.length) bestRun = { start: runStart, len }
+      runStart = -1
+    }
+  }
+  const rot = ((bestRun.start + (bestRun.len - 1) / 2) * 2) % 360
+  return { heading: (ARROW_REF_HEADING + rot) % 360, overlap: best }
+}
+
+/**
+ * Her arrow on the open map (the same arrow as in the minimap, a bit bigger): where she is and which
+ * way the camera faces. White blobs of the map area are matched against the reference arrow turned
+ * and scaled; text labels and marker pins don't fit the shape as well. Best candidates first.
+ */
+export async function findPlayerArrowOnMap(avoid: { x: number; y: number; r: number }[] = []): Promise<{ x: number; y: number; heading: number; iou: number }[]> {
+  const { w, h } = screenSize()
+  const box = { x: Math.round(w * 0.3), y: Math.round(h * 0.15), w: Math.round(w * 0.42), h: Math.round(h * 0.78) }
+  const look = await lookAtScreen({ ...box, jpeg: true, maxSide: Math.max(box.w, box.h), quality: 92 })
+  if (!look?.jpeg) return []
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const size = image.getSize()
+  const bgra = image.toBitmap()
+  const scale = box.w / size.width
+  const white = new Uint8Array(size.width * size.height)
+  for (let i = 0; i < white.length; i++) {
+    const b = bgra[i * 4]
+    const g = bgra[i * 4 + 1]
+    const r = bgra[i * 4 + 2]
+    const lo = Math.min(r, g, b)
+    if (lo > 205 && Math.max(r, g, b) - lo < 35) white[i] = 1
+  }
+  // Connected blobs of white
+  const seen = new Uint8Array(white.length)
+  const k0 = w / 1600 / scale
+  const minPx = Math.round(30 * k0 * k0)
+  const maxPx = Math.round(700 * k0 * k0)
+  const out: { x: number; y: number; heading: number; iou: number }[] = []
+  for (let start = 0; start < white.length; start++) {
+    if (!white[start] || seen[start]) continue
+    const stack = [start]
+    seen[start] = 1
+    const pts: number[] = []
+    while (stack.length) {
+      const p = stack.pop()!
+      pts.push(p)
+      const x = p % size.width
+      const y = (p - x) / size.width
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= size.width || ny >= size.height) continue
+        const n = ny * size.width + nx
+        if (white[n] && !seen[n]) {
+          seen[n] = 1
+          stack.push(n)
+        }
+      }
+    }
+    if (pts.length < minPx || pts.length > maxPx) continue
+    let mx = 0
+    let my = 0
+    for (const p of pts) {
+      mx += p % size.width
+      my += Math.floor(p / size.width)
+    }
+    mx /= pts.length
+    my /= pts.length
+    const sx = box.x + mx * scale
+    const sy = box.y + my * scale
+    if (avoid.some((a) => Math.hypot(sx - a.x, sy - a.y) < a.r)) continue
+    const obs = new Set<string>()
+    for (const p of pts) obs.add(`${Math.round((p % size.width) - mx)},${Math.round(Math.floor(p / size.width) - my)}`)
+    let best = { iou: 0, deg: 0 }
+    for (const ks of [1.2, 1.5, 1.8, 2.1]) {
+      const k = ks * k0
+      for (let deg = 0; deg < 360; deg += 4) {
+        const a = (deg * Math.PI) / 180
+        const c = Math.cos(a)
+        const s = Math.sin(a)
+        const tpl = new Set<string>()
+        for (const [x, y] of ARROW_REF) {
+          const tx = Math.round((x * c - y * s) * k)
+          const ty = Math.round((x * s + y * c) * k)
+          if (k > 1.3) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) tpl.add(`${tx + dx},${ty + dy}`)
+          else tpl.add(`${tx},${ty}`)
+        }
+        let inter = 0
+        for (const q of obs) if (tpl.has(q)) inter++
+        const iou = inter / (obs.size + tpl.size - inter)
+        if (iou > best.iou) best = { iou, deg }
+      }
+    }
+    out.push({ x: Math.round(sx), y: Math.round(sy), heading: (ARROW_REF_HEADING + best.deg) % 360, iou: Math.round(best.iou * 100) / 100 })
+  }
+  return out.sort((a, b) => b.iou - a.iou)
+}
+
+/** Height while falling: on this HUD a "854 m" label rides a bar on the left edge */
+export async function readAltitudeLeft(lang?: string): Promise<number | null> {
+  const { w, h } = screenSize()
+  const lines = await readText({ x: 0, y: Math.round(h * 0.2), w: Math.round(w * 0.09), h: Math.round(h * 0.78) }, lang)
+  for (const line of lines || []) {
+    const m = line.text.replace(/\s+/g, '').toLowerCase().replace(/o/g, '0').match(/^(\d{1,4})m$/)
     if (m) return Number(m[1])
   }
   return null
