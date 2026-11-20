@@ -24,6 +24,9 @@ export function startFortniteDevRoute(): void {
       res.end(JSON.stringify(body))
     }
     try {
+      if (url.pathname === '/play') {
+        fortniteBot.landOnly = url.searchParams.get('landonly') === '1'
+      }
       if (url.pathname === '/play') return send(await fortniteBot.start(url.searchParams.get('route') || undefined).then((r) => ({ ok: r.ok, reason: r.reason, route: r.route?.name })))
       if (url.pathname === '/stop') {
         fortniteBot.stop()

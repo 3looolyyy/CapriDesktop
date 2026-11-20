@@ -127,6 +127,9 @@ class FortniteBot {
   // ---------- control ----------
 
   /** Starts the match loop. A reason when it can't start */
+  /** Testing: the next match she only flies to the place and lands, then stops */
+  public landOnly = false
+
   public async start(routeName?: string): Promise<{ ok: boolean; reason?: string; route?: FortniteRoute }> {
     if (process.platform !== 'win32') return { ok: false, reason: 'windows' }
     this.config = loadFortniteConfig()
@@ -285,6 +288,14 @@ class FortniteBot {
           await this.lobby()
           await this.bus(route)
           await this.glide()
+          if (this.landOnly) {
+            // Testing a new start: she only lands; the user records the route from here
+            this.log('Land only: landed, stopping here')
+            this.speak(this.es ? '[happy] Caí acá. Grabá el recorrido desde este punto.' : '[happy] Landed here. Record the route from this spot.')
+            this.landOnly = false
+            this.stop()
+            return
+          }
           await this.runRoute(route)
           await this.leave()
         } catch (err) {
