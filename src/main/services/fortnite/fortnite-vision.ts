@@ -571,7 +571,7 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
  * this match. Leaves out the HUD panels (match info on the left, minimap, inventory). The one
  * closest to the middle of the screen wins.
  */
-export async function findMarkerText(lang?: string): Promise<MarkerSighting | null> {
+export async function findMarkerText(lang?: string, expected?: number | null): Promise<MarkerSighting | null> {
   const { w, h } = screenSize()
   // From the top: far ahead, the marker's label sits right under the compass
   const lines = await readText({ x: 0, y: Math.round(h * 0.035), w, h: Math.round(h * 0.955) }, lang)
@@ -594,8 +594,7 @@ export async function findMarkerText(lang?: string): Promise<MarkerSighting | nu
   const size = image.getSize()
   const bgra = image.toBitmap()
   const k = size.width / w
-  let best: MarkerSighting | null = null
-  let bestBlue = 0
+  const blues: { s: MarkerSighting; blue: number }[] = []
   for (const { line, m } of labels) {
     const x0 = Math.max(0, Math.floor((line.x - w * 0.03) * k))
     const x1 = Math.min(size.width - 1, Math.ceil((line.x + w * 0.004) * k))
@@ -608,13 +607,17 @@ export async function findMarkerText(lang?: string): Promise<MarkerSighting | nu
         if (bgra[i + 2] < 90 && bgra[i + 1] < 150 && bgra[i] > 150) blue++
       }
     }
-    if (blue > bestBlue) {
-      bestBlue = blue
-      best = { x: Math.round(line.x + line.w / 2), y: Math.round(line.y - line.h), distance: m }
-    }
+    // At 1280 wide her pin is ~60 blue pixels; a few stray ones are sky or water
+    if (blue >= 12) blues.push({ s: { x: Math.round(line.x + line.w / 2), y: Math.round(line.y - line.h), distance: m }, blue })
   }
-  // At 1280 wide her pin is ~60 blue pixels; a few stray ones are sky or water
-  return bestBlue >= 12 ? best : null
+  if (!blues.length) return null
+  // Other objectives can carry a blue pin too: the one whose metres follow the last reading is hers
+  if (expected != null) {
+    blues.sort((a, b) => Math.abs(a.s.distance! - expected) - Math.abs(b.s.distance! - expected))
+    return Math.abs(blues[0].s.distance! - expected) <= Math.max(120, expected * 0.35) ? blues[0].s : null
+  }
+  blues.sort((a, b) => b.blue - a.blue)
+  return blues[0].s
 }
 
 /** Height above the ground while falling or gliding ("871 m", bottom left of the HUD); null when it isn't shown */

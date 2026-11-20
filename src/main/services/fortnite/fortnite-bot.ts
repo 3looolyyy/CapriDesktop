@@ -606,6 +606,8 @@ class FortniteBot {
     let closestAt = Date.now()
     let pitch = 0
     let lostSince = 0
+    let lastMarkerM: number | null = null
+    let lastMarkerAt = 0
     this.lastNav = null
     this.lastNavDistance = null
     // Where she was last seen on the map: the bus when she jumped
@@ -625,7 +627,13 @@ class FortniteBot {
         this.check()
         // The marker by its distance label: on screen, or pinned to the screen edge on its side
         // when it's out of view (then the turn towards it is the full half-screen)
-        const marker = this.markerPlaced ? await findMarkerText(this.lang) : null
+        // Her marker's metres change smoothly: a reading far from the last one is another objective
+        const expected = Date.now() - lastMarkerAt < 8000 ? lastMarkerM : null
+        const marker = this.markerPlaced ? await findMarkerText(this.lang, expected) : null
+        if (marker?.distance != null) {
+          lastMarkerM = marker.distance
+          lastMarkerAt = Date.now()
+        }
         if (Date.now() - lastLog > 2000) {
           lastLog = Date.now()
           this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
@@ -931,7 +939,7 @@ class FortniteBot {
     try {
       while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
-        let marker = await findMarkerText(this.lang)
+        let marker = await findMarkerText(this.lang, Number.isFinite(best) ? best : null)
         if (!marker) {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
           if (seen && seen.distance != null) marker = seen
