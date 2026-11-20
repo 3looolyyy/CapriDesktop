@@ -456,14 +456,24 @@ class FortniteBot {
       // match bits of sea, so they're never tried
       const z = route.mapZoom
       const found = shot ? findMapTemplateAnyZoom(shot, template, z ? z * 0.8 : 0.5, z ? z * 1.25 : 1.5) : null
-      this.log('Map picture match:', found, 'around zoom', z)
-      if (found && found.score >= 0.7) spot = found
-      if (found && found.score >= 0.8 && (!z || Math.abs(found.zoom - z) > 0.01)) {
+      this.log('Map picture match:', found, 'around zoom', z, 'remembered spot', route.mapSpot)
+      const known = route.mapSpot
+      const { w: sw } = screenSize()
+      const agrees = found && known ? Math.hypot(found.x - known.x, found.y - known.y) < sw * 0.04 : true
+      if (found && found.score >= 0.7 && agrees) spot = found
+      else if (known) {
+        // The map zoomed all the way out is always the same: the spot from last time is right even when
+        // something (the bus crossing it) spoils the picture match
+        this.log('Map: using the remembered spot', known, found ? `(match ${found.score.toFixed(2)} was elsewhere or weak)` : '')
+        spot = known
+      }
+      if (found && found.score >= 0.8 && agrees) {
         try {
           const saved = loadFortniteConfig()
           const r = saved.routes.find((x) => x.name === route.name)
           if (r) {
             r.mapZoom = Math.round(found.zoom * 1000) / 1000
+            r.mapSpot = { x: found.x, y: found.y }
             saveFortniteConfig(saved)
           }
         } catch {}

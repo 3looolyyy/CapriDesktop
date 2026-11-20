@@ -29,6 +29,8 @@ export interface FortniteRoute {
   steps?: RouteStep[]
   /** Size of the recorded map piece on the zoomed-out map, last time it was found (tiny sizes match anything) */
   mapZoom?: number
+  /** Where the place is on the screen with the map all the way out, last time it was found clearly */
+  mapSpot?: { x: number; y: number }
   /** A recording of the player doing the route (file in userData/fortnite-routes) */
   recording?: string
 }
