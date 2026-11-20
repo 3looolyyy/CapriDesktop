@@ -697,6 +697,7 @@ class FortniteBot {
         if (marker?.distance != null) {
           lastMarkerM = marker.distance
           lastMarkerAt = Date.now()
+          this.glideMarkerM = { m: marker.distance, at: Date.now() }
         }
         if (Date.now() - lastLog > 2000) {
           lastLog = Date.now()
@@ -760,6 +761,8 @@ class FortniteBot {
   /** The last map look (her facing then, the turn asked) and every yaw turn since, for self-calibration */
   private lastNav: { heading: number; turn: number } | null = null
   private lastNavDistance: number | null = null
+  /** Her marker's last metres while gliding: where the walk to the start picks up the same label */
+  private glideMarkerM: { m: number; at: number } | null = null
   private yawSinceNav = 0
 
   /** Where she was last seen on the map (to tell her arrow from other white icons) */
@@ -1026,13 +1029,17 @@ class FortniteBot {
     const k = this.config.keys
     const started = Date.now()
     let best = Infinity
+    // Right after landing, the metres last read on her marker: other labels nearby (another
+    // objective "45 m") then don't pass for it
+    let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 60_000 ? this.glideMarkerM.m : null
+    this.glideMarkerM = null
     let walking = false
     let sprinting = false
     let lost = 0
     try {
       while (Date.now() - started < 90_000) {
         // By its distance label first (any colour); by colour only with metres next to it
-        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : null)
+        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected)
         if (!marker) {
           const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
           if (seen && seen.distance != null) marker = seen
@@ -1055,6 +1062,7 @@ class FortniteBot {
           // It got close and then started growing: she walked past it, this is as close as it gets
           if (best <= 6 && d > best + 1) break
           best = Math.min(best, d)
+          expected = null
         }
         await this.turn(((marker.x - w / 2) / (w / 2)) * 40, 0)
         const wantSprint = d == null || d > 8
