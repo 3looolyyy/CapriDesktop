@@ -329,8 +329,21 @@ class FortniteBot {
     this.busMotion = null
     this.matchMarkerColor = null
     await this.wait(1500)
-    await this.tap(this.config.keys.map)
-    await this.wait(1300)
+    // The map has to really be open: right after "Jugar" there's a loading screen, and M does nothing there
+    const mapWords = ['leyenda', 'legend', 'restablecer', 'reset', 'salir', 'zoom']
+    for (let tries = 0; ; tries++) {
+      await this.tap(this.config.keys.map)
+      await this.wait(1300)
+      if (await findOnScreen(mapWords, undefined, this.lang)) break
+      if (tries >= 40) {
+        this.log('Bus: the map never opened')
+        break
+      }
+      // Not open (loading screen, or the press closed an already open map): look again shortly
+      if (tries % 5 === 0) this.log('Bus: waiting for the map to open (loading?)')
+      if (await findOnScreen(mapWords, undefined, this.lang)) break
+      await this.wait(1500)
+    }
     await this.zoomOutMap()
     const target = await this.markOnOpenMap(route)
     this.markerPlaced = !!target?.placed
