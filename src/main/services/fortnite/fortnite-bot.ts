@@ -1144,9 +1144,35 @@ class FortniteBot {
           best = Math.min(best, d)
           expected = null
         }
-        await this.turn(((marker.x - w / 2) / (w / 2)) * 40, 0)
+        const offX = (marker.x - w / 2) / (w / 2)
+        // Pinned to the bottom of the screen (with the little down arrow): it's behind her. Walking on
+        // took her past it and away
+        if (marker.y > screenSize().h * 0.88) {
+          if (walking) {
+            await fortniteInput.key(k.forward, false)
+            walking = false
+          }
+          this.log('Walk: marker behind,', d, 'm: turning round')
+          await this.turn(offX < 0 ? -150 : 150, 0)
+          await this.wait(250)
+          progressAt = Date.now()
+          continue
+        }
+        // Close to it: stand still and face it first, then step; walking while turning made her circle
+        // round it and walk past
+        if (d != null && d < 15 && Math.abs(offX) > 0.08) {
+          if (walking) {
+            await fortniteInput.key(k.forward, false)
+            walking = false
+          }
+          await this.turn(offX * 45, 0)
+          await this.wait(150)
+          progressAt = Date.now()
+          continue
+        }
+        await this.turn(offX * 40, 0)
         // Stuck against a wall (the metres don't go down): jump to climb over, then go round it sideways
-        if (d != null) {
+        if (d != null && d >= 15) {
           if (d < progressM - 2) {
             progressM = d
             progressAt = Date.now()
