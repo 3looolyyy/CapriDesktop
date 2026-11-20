@@ -27,6 +27,8 @@ export interface FortniteRoute {
   note?: string
   /** Steps written by hand (used when there is no recording) */
   steps?: RouteStep[]
+  /** Size of the recorded map piece on the zoomed-out map, last time it was found (tiny sizes match anything) */
+  mapZoom?: number
   /** A recording of the player doing the route (file in userData/fortnite-routes) */
   recording?: string
 }

@@ -410,13 +410,13 @@ function resizeTemplate(tg: Uint8Array, tm: Uint8Array, ts: number, size: number
  * The template at any map zoom: tried from a quarter to one and a half times its size, the best
  * score wins. The game doesn't always open the map at the same zoom, so the size can't be trusted.
  */
-export function findMapTemplateAnyZoom(shot: GrayShot, tpl: MapTemplate): { x: number; y: number; score: number; zoom: number } | null {
+export function findMapTemplateAnyZoom(shot: GrayShot, tpl: MapTemplate, minZoom = 0.5, maxZoom = 1.5): { x: number; y: number; score: number; zoom: number } | null {
   const tg = new Uint8Array(Buffer.from(tpl.gray, 'base64'))
   const tm = new Uint8Array(Buffer.from(tpl.mask, 'base64'))
   // A template cut from a shot of another width is first brought to this shot's pixels
   const base = shot.width / tpl.shotWidth
   let best: { x: number; y: number; score: number; zoom: number } | null = null
-  for (let zoom = 0.25; zoom <= 1.5; zoom *= 1.07) {
+  for (let zoom = minZoom; zoom <= maxZoom; zoom *= 1.04) {
     const size = Math.round(tpl.size * zoom * base) | 1
     if (size < 15 || size >= Math.min(shot.width, shot.height)) continue
     const { g, m } = resizeTemplate(tg, tm, tpl.size, size)
@@ -573,7 +573,8 @@ export function newColourNear(before: GrayShot, after: GrayShot, x: number, y: n
  */
 export async function findMarkerText(lang?: string): Promise<MarkerSighting | null> {
   const { w, h } = screenSize()
-  const lines = await readText({ x: 0, y: Math.round(h * 0.08), w, h: Math.round(h * 0.91) }, lang)
+  // From the top: far ahead, the marker's label sits right under the compass
+  const lines = await readText({ x: 0, y: Math.round(h * 0.035), w, h: Math.round(h * 0.955) }, lang)
   const labels: { line: ScreenLine; m: number }[] = []
   for (const line of lines || []) {
     const cx = line.x + line.w / 2

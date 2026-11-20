@@ -415,7 +415,20 @@ class FortniteBot {
   private async zoomOutMap(): Promise<void> {
     const { w, h } = screenSize()
     await fortniteInput.wheel(-this.config.mapZoomOutNotches, w / 2, h / 2)
-    await sleep(700)
+    await sleep(500)
+    // The zoom animates: wait until two looks in a row match, or a picture taken mid-zoom gets a
+    // wrong size (it once put the marker in the sea)
+    let prev = await grabGray(this.config.markerColor, 480)
+    for (let i = 0; i < 8; i++) {
+      await sleep(250)
+      const cur = await grabGray(this.config.markerColor, 480)
+      if (!prev || !cur) break
+      let changed = 0
+      for (let j = 0; j < cur.gray.length; j++) if (Math.abs(cur.gray[j] - prev.gray[j]) > 30) changed++
+      if (changed < cur.gray.length * 0.01) return
+      prev = cur
+    }
+    this.log('Map zoom: still moving after 2 s, going on')
   }
 
   /** With the map open: finds the route's place and drops the marker there. The point, or null */
@@ -426,9 +439,22 @@ class FortniteBot {
     // By picture first: the piece of map recorded around the start point
     if (template) {
       const shot = await grabGray(this.config.markerColor, template.shotWidth)
-      const found = shot ? findMapTemplateAnyZoom(shot, template) : null
-      this.log('Map picture match:', found)
+      // Around the size it had last time (the map is always zoomed all the way out); tiny sizes
+      // match bits of sea, so they're never tried
+      const z = route.mapZoom
+      const found = shot ? findMapTemplateAnyZoom(shot, template, z ? z * 0.8 : 0.5, z ? z * 1.25 : 1.5) : null
+      this.log('Map picture match:', found, 'around zoom', z)
       if (found && found.score >= 0.7) spot = found
+      if (found && found.score >= 0.8 && (!z || Math.abs(found.zoom - z) > 0.01)) {
+        try {
+          const saved = loadFortniteConfig()
+          const r = saved.routes.find((x) => x.name === route.name)
+          if (r) {
+            r.mapZoom = Math.round(found.zoom * 1000) / 1000
+            saveFortniteConfig(saved)
+          }
+        } catch {}
+      }
       else if (shot) this.saveDebug('map-bus', shot.jpeg, { found })
     }
     // Then by the place's name
