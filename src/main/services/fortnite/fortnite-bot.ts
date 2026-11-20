@@ -34,6 +34,10 @@ interface MapReading {
   template: MapTemplate | null
   /** From the place's name to the marker, as a fraction of the screen height (when the name could be read) */
   poiOffset: { x: number; y: number } | null
+  /** Where she stands as a fraction of the island's box on the zoomed-out map */
+  islandSpot?: { x: number; y: number } | null
+  /** The map zoomed in around where she stands */
+  fine?: MapTemplate | null
 }
 
 export type FortnitePhase = 'idle' | 'lobby' | 'bus' | 'glide' | 'anchor' | 'route' | 'leave' | 'watching' | 'recording'
@@ -673,6 +677,23 @@ class FortniteBot {
     }
     // Always keep the map picture from a recording: if the replay can't find the spot, it's the first thing to look at
     if (shot) this.saveDebug('map-record', shot.jpeg, { marker, template: !!reading.template, poiOffset: reading.poiOffset })
+    // Where she stands: Restablecer centres the map on her arrow. As a place inside the island's box
+    // (found again every match however the map is panned), then zoomed in for the exact spot
+    const { w, h } = screenSize()
+    const centred = (await findPlayerArrowOnMap([])).filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.05)[0]
+    const me = centred ? { x: centred.x, y: centred.y } : marker
+    const box = shot ? islandBox(shot) : null
+    if (me && box) reading.islandSpot = { x: (me.x - box.x0) / (box.x1 - box.x0), y: (me.y - box.y0) / (box.y1 - box.y0) }
+    if (me) {
+      await fortniteInput.wheel(15, me.x, me.y)
+      await this.waitMapStill()
+      const zoomed = await grabGray(this.config.markerColor, 960)
+      const near = (await findPlayerArrowOnMap([])).filter((c) => c.iou >= 0.6 && Math.hypot(c.x - w / 2, c.y - h * 0.53) < w * 0.08)[0]
+      const at = near ? { x: near.x, y: near.y } : zoomed ? markerOnMap(zoomed) : null
+      if (zoomed && at) reading.fine = cutMapTemplate(zoomed, at.x, at.y)
+      if (zoomed) this.saveDebug('map-record-zoomed', zoomed.jpeg, { at, fine: !!reading.fine })
+    }
+    this.log('Map measured: island spot', reading.islandSpot, 'zoomed picture', !!reading.fine)
     await fortniteInput.tap(this.config.keys.map)
     await sleep(900)
     this.log('Map measured: picture', !!reading.template, 'name offset', reading.poiOffset)
@@ -1323,9 +1344,10 @@ class FortniteBot {
         map = await this.measureMap(state.poi)
       }
       const recorded = buildRecordedRoute(data, state.marks, state.anchorHeading, this.config.keys.interact, map.template)
+      if (map.fine) recorded.fineTemplate = map.fine
       const file = saveRecordedRoute(state.name, recorded)
       const config = loadFortniteConfig()
-      const route: FortniteRoute = { name: state.name, poi: state.poi, poiOffset: map.poiOffset || undefined, recording: file }
+      const route: FortniteRoute = { name: state.name, poi: state.poi, poiOffset: map.poiOffset || undefined, recording: file, islandSpot: map.islandSpot || undefined }
       config.routes = [...config.routes.filter((r) => r.name.toLowerCase() !== state.name.toLowerCase()), route]
       config.activeRoute = state.name
       saveFortniteConfig(config)
