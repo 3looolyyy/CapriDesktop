@@ -358,6 +358,7 @@ class FortniteBot {
     let lastShot: Awaited<ReturnType<typeof grabGray>> = null
     if (target) {
       const started = Date.now()
+      this.log('Bus: watching for the bus, target', target)
       let prev = await grabGray(this.config.markerColor)
       let last: { x: number; y: number } | null = null
       let best = Infinity
@@ -527,7 +528,9 @@ class FortniteBot {
       if (found && found.score >= 0.5) {
         const placed = await this.placeMarker({ x: found.x, y: found.y })
         if (shot) this.saveDebug('map-fine', shot.jpeg, { found, placed })
+        const t0 = Date.now()
         await this.zoomOutMap()
+        this.log('Map: zoomed back out in', Date.now() - t0, 'ms')
         // Back out the map is panned again: the start on it, for the bus
         let back = spot
         if (route.islandSpot) {
@@ -734,6 +737,8 @@ class FortniteBot {
           // Out of sight: a look at the map (her arrow: where she is, which way she faces)
           const nav = await this.navigateByMap()
           lastNav = Date.now()
+          // Killed on the way down: the results screen, not a map to steer by
+          await this.checkEliminated()
           if (nav && nav.distance < w * 0.012 && pitch < 85) {
             // Right above it: straight down
             await this.turn(0, 85 - pitch)
@@ -1045,6 +1050,7 @@ class FortniteBot {
           if (seen && seen.distance != null) marker = seen
         }
         if (!marker) {
+          await this.checkEliminated()
           // Behind her: stop and turn to find it
           if (walking) {
             await fortniteInput.key(k.forward, false)
