@@ -139,8 +139,12 @@ class FortniteBot {
   /** How far the marker is once she's down: the last reading in the air if fresh, else a new look */
   private async landingDistance(): Promise<number | null> {
     const last = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 15_000 ? this.glideMarkerM.m : null
-    const now = this.markerPlaced ? await findMarkerText(this.lang, last) : null
-    return now?.distance ?? last
+    const now = this.markerPlaced ? await findMarkerText(this.lang, last, 400) : null
+    if (now?.distance != null) return now.distance
+    // No label to read: the map tells (~2.5 m per pixel zoomed out)
+    const nav = await this.navigateByMap()
+    if (nav) return Math.round(nav.distance * 2.5)
+    return last
   }
 
   public async start(routeName?: string): Promise<{ ok: boolean; reason?: string; route?: FortniteRoute }> {
