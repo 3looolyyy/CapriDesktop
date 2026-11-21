@@ -1007,7 +1007,7 @@ class FortniteBot {
             await fortniteInput.key(this.config.keys.forward, false)
             await fortniteInput.key(this.config.keys.forward, true)
           }
-          if (nav && nav.distance < w * 0.022 && pitch < 85) {
+          if (nav && nav.distance < w * 0.035 && pitch < 85) {
             // Close above it: stop flying on and come straight down. Steering this close made her circle
             // round the spot (each look a big turn the other way) and drift off over the sea
             if (forwardHeld) {
