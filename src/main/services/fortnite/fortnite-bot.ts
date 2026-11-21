@@ -203,10 +203,22 @@ class FortniteBot {
           looked++
           await this.wait(250)
         } else {
-          this.log('Hunt: nothing in view, walking on')
+          // Stay round the place: far from the marker, head back to it by the minimap pin; near it, a
+          // short walk somewhere new. Walking straight on once took her out to sea and another island
+          const here = this.markerPlaced ? await findMarkerText(this.lang, null, 400) : null
+          const mm = await findMinimapMarker()
+          const facing = mm ? await this.cameraHeading() : null
+          if (mm && facing != null && (here?.distance == null || here.distance > 35)) {
+            const bearing = (Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI
+            await this.turn(headingDelta(facing, (bearing + 360) % 360), 0)
+            this.log('Hunt: nothing in view, back towards the marker', here?.distance ?? '?', 'm')
+          } else {
+            await this.turn(90 + Math.random() * 90, 0)
+            this.log('Hunt: nothing in view, a short walk nearby')
+          }
           await fortniteInput.key(k.sprint, true)
           await fortniteInput.key(k.forward, true)
-          await this.wait(2500)
+          await this.wait(2000)
           await fortniteInput.key(k.forward, false)
           await fortniteInput.key(k.sprint, false)
           looked = 0
@@ -862,6 +874,7 @@ class FortniteBot {
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
     this.playerSeenAt = Date.now()
     let forwardHeld = true
+    let diving = false
     // First look with the camera level: face the marker
     const first = await this.navigateByMap()
     lastNav = Date.now()
@@ -910,6 +923,18 @@ class FortniteBot {
           lastLog = Date.now()
           this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
         }
+        if (diving) {
+          // Coming straight down: no more steering, just wait to touch the ground
+          if (marker?.distance != null && marker.distance <= this.config.arriveDistance) break
+          if (marker?.distance != null) {
+            if (marker.distance < closest - 2) {
+              closest = marker.distance
+              closestAt = Date.now()
+            } else if (Date.now() - closestAt > 6000) break
+          }
+          await this.wait(200)
+          continue
+        }
         if (marker && marker.distance != null) {
           lostSince = 0
           if (marker.distance <= this.config.arriveDistance) break
@@ -953,10 +978,17 @@ class FortniteBot {
             await fortniteInput.key(this.config.keys.forward, false)
             await fortniteInput.key(this.config.keys.forward, true)
           }
-          if (nav && nav.distance < w * 0.012 && pitch < 85) {
-            // Right above it: straight down
+          if (nav && nav.distance < w * 0.022 && pitch < 85) {
+            // Close above it: stop flying on and come straight down. Steering this close made her circle
+            // round the spot (each look a big turn the other way) and drift off over the sea
+            if (forwardHeld) {
+              await fortniteInput.key(this.config.keys.forward, false)
+              forwardHeld = false
+            }
             await this.turn(0, 85 - pitch)
             pitch = 85
+            diving = true
+            this.log('Glide: close above it, diving')
           }
         } else if (!this.mapTarget) {
           if (!lostSince) lostSince = Date.now()
@@ -1065,7 +1097,7 @@ class FortniteBot {
     this.playerSeenAt = Date.now()
     // Self-calibration: the last turn asked for vs how much the arrow really turned since. The mouse
     // sensitivity in the game decides how far a count turns the camera, and it can't be known ahead
-    if (this.lastNav && this.yawSinceNav === this.lastNav.turn && Math.abs(this.lastNav.turn) >= 20) {
+    if (this.lastNav && this.yawSinceNav === this.lastNav.turn && Math.abs(this.lastNav.turn) >= 20 && (this.lastNavDistance ?? 0) > screenSize().w * 0.05) {
       const actual = headingDelta(this.lastNav.heading, pick.heading)
       const ratio = this.lastNav.turn / actual
       if (Math.sign(actual) === Math.sign(this.lastNav.turn) && ratio > 0.3 && ratio < 4) {
