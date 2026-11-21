@@ -520,6 +520,11 @@ class FortniteBot {
         this.log('Bus: the map never opened')
         break
       }
+      // Still (or back) in the lobby: the Play click didn't take, or matchmaking was cancelled
+      if (this.playButton(await readText(undefined, this.lang))) {
+        this.log('Bus: still in the lobby, back to clicking Play')
+        throw new Eliminated()
+      }
       // Not open (loading screen, or the press closed an already open map): look again shortly
       if (tries % 5 === 0) this.log('Bus: waiting for the map to open (loading?)')
       if (await findOnScreen(mapWords, undefined, this.lang)) break
