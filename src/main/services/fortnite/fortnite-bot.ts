@@ -551,8 +551,8 @@ class FortniteBot {
         await this.wait(700)
         // The bus never showed up on the map: by now the game may drop her by itself with the map still
         // open (she once fell in the sea in a corner of the map). Jump and fly by the map instead
-        if (track.length < 2 && Date.now() - started > 25_000) {
-          this.log('Bus: no bus seen in 25 s, jumping anyway')
+        if ((track.length < 2 && Date.now() - started > 25_000) || Date.now() - started > 60_000) {
+          this.log('Bus: no usable bus course, jumping anyway')
           break
         }
         const cur = await grabGray(this.config.markerColor)
@@ -578,8 +578,18 @@ class FortniteBot {
           const px = b.x + (b.x - a.x)
           const py = b.y + (b.y - a.y)
           if (Math.hypot(mover.x - px, mover.y - py) > w * 0.03) {
-            this.log('Bus track: ignoring something off the course at', { x: mover.x, y: mover.y })
-            continue
+            // A course that nothing has followed for a while was noise, not the bus: start over (a wrong
+            // early course once had the real bus ignored until the game dropped her in a corner)
+            if (Date.now() - started - track[track.length - 1].ms > 6000) {
+              this.log('Bus track: course lost, starting over')
+              track.length = 0
+              best = Infinity
+              rising = 0
+              last = null
+            } else {
+              this.log('Bus track: ignoring something off the course at', { x: mover.x, y: mover.y })
+              continue
+            }
           }
         }
         last = mover
