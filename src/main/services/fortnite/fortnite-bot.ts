@@ -567,15 +567,9 @@ class FortniteBot {
         const box = this.navRoute?.islandSpot ? islandBox(cur, !!this.islandSize) : null
         const live = box && this.navRoute?.islandSpot ? this.spotInIsland(box, this.navRoute.islandSpot) : null
         if (live) liveTarget = live
-        // Her own arrow rides the bus (the bus itself isn't always drawn on this map): follow it first;
-        // something moving on the map is the fallback
-        const arrows = (await findPlayerArrowOnMap([{ x: target.x, y: target.y - w * 0.006, r: w * 0.007 }])).filter((c) => c.iou >= 0.65)
-        const lastPos = last as { x: number; y: number } | null
-        const arrow: { x: number; y: number } | undefined = lastPos
-          ? arrows.sort((a, b) => Math.hypot(a.x - lastPos.x, a.y - lastPos.y) - Math.hypot(b.x - lastPos.x, b.y - lastPos.y))[0]
-          : arrows[0]
-        const mover: { x: number; y: number } | null =
-          arrow && (!lastPos || Math.hypot(arrow.x - lastPos.x, arrow.y - lastPos.y) < w * 0.05) ? { x: arrow.x, y: arrow.y } : findMover(prev, cur)
+        // The bus (a pirate ship this season, her white pin on top) is what moves on the map; her arrow
+        // only shows up once she has jumped
+        const mover = findMover(prev, cur)
         prev = cur
         if (!mover) continue
         // The marker just placed may pulse; that isn't the bus
