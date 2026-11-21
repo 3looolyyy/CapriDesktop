@@ -549,6 +549,12 @@ class FortniteBot {
       let rising = 0
       while (Date.now() - started < this.config.busMaxMs) {
         await this.wait(700)
+        // The bus never showed up on the map: by now the game may drop her by itself with the map still
+        // open (she once fell in the sea in a corner of the map). Jump and fly by the map instead
+        if (track.length < 2 && Date.now() - started > 25_000) {
+          this.log('Bus: no bus seen in 25 s, jumping anyway')
+          break
+        }
         const cur = await grabGray(this.config.markerColor)
         if (!cur || !prev) {
           prev = cur
