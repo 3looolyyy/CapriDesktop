@@ -410,6 +410,8 @@ class FortniteBot {
             continue
           }
           if (this.hunt) {
+            // Down away from the place: walk there first (by the minimap pin), then look for chests
+            if (this.markerPlaced && (landedM == null || landedM > 40)) await this.walkToAnchor()
             await this.huntChests(this.huntMs)
             await this.leave()
             continue

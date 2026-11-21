@@ -756,6 +756,7 @@ export async function findChestGlow(): Promise<{ x: number; y: number; n: number
   for (let y = Math.floor(H * 0.12); y < Math.floor(H * 0.85); y++) {
     for (let x = Math.floor(W * 0.05); x < Math.floor(W * 0.95); x++) {
       if (x > W * 0.83 && y < H * 0.3) continue // minimap
+      if (x > W * 0.3 && x < W * 0.55 && y > H * 0.45) continue // her own character (a gold backpack once passed for a chest)
       const i = (y * W + x) * 4
       const b = bgra[i]
       const g = bgra[i + 1]

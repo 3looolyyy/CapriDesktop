@@ -12,6 +12,8 @@ import * as http from 'http'
 import { app } from 'electron'
 import { fortniteBot } from './fortnite-bot'
 import { findMinimapMarker, readMinimapHeading } from './fortnite-vision'
+import { listAiApps, runAiApp } from '../ai-apps'
+import { lookAtScreen } from '../screen-worker'
 
 const PORT = 25600
 
@@ -39,6 +41,20 @@ export function startFortniteDevRoute(): void {
       }
       if (url.pathname === '/routehere') return send({ ok: await fortniteBot.routeHere(url.searchParams.get('route') || undefined, url.searchParams.get('m') != null ? Number(url.searchParams.get('m')) : undefined) })
       if (url.pathname === '/minimap') return send({ pin: await findMinimapMarker(), arrow: await readMinimapHeading() })
+      if (url.pathname === '/aitest') {
+        // How fast an installed AI app answers about a game screenshot (for steering by vision)
+        const apps = await listAiApps()
+        const look = await lookAtScreen({ x: 0, y: 0, w: 1920, h: 1080, jpeg: true, maxSide: 960, quality: 70 })
+        if (!look?.jpeg) return send({ ok: false, error: 'no screenshot', apps })
+        const t0 = Date.now()
+        const out = await runAiApp('antigravity', {
+          messages: [{ role: 'user', content: [
+            { type: 'text', text: 'Fortnite screenshot. In one short line: is there a treasure chest visible, and which way should the player walk (left, right, ahead, turn around)? Any wall right ahead?' },
+            { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + look.jpeg } }
+          ] }]
+        }, url.searchParams.get('model') || '', null, url.searchParams.get('quick') === '1')
+        return send({ ok: true, ms: Date.now() - t0, answer: out?.choices?.[0]?.message?.content, apps })
+      }
       if (url.pathname === '/leave') return send({ ok: await fortniteBot.leaveMatch() })
       if (url.pathname === '/heading') return send({ heading: await fortniteBot.headingNow() })
       if (url.pathname === '/mapshot') return send({ file: await fortniteBot.mapShot() })
