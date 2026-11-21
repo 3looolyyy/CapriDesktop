@@ -1253,6 +1253,13 @@ class FortniteBot {
     while (Date.now() - started < 90_000) {
       await this.ensureFocus()
       let lines = await readText(undefined, this.lang)
+      // The lobby's own menu (its first item quits the game): close it, she's already in the lobby
+      if (findWords(lines, ['cerrar fortnite', 'quit fortnite', 'exit fortnite'])) {
+        this.log('Leave: that is the lobby menu, closing it')
+        await this.tap(this.config.keys.menu)
+        await this.wait(800)
+        return
+      }
       if (this.playButton(lines) && !findWords(lines, this.config.words.leave)) return
       let leave = findWords(lines, this.config.words.leave)
       if (!leave) {
@@ -1267,6 +1274,12 @@ class FortniteBot {
         await fortniteInput.click(Math.round(w * 0.8734), Math.round(h * 0.0653))
         await this.wait(1200)
         lines = await readText(undefined, this.lang)
+        if (findWords(lines, ['cerrar fortnite', 'quit fortnite', 'exit fortnite'])) {
+          this.log('Leave: that is the lobby menu, closing it')
+          await this.tap(this.config.keys.menu)
+          await this.wait(800)
+          return
+        }
         leave = findWords(lines, this.config.words.leave)
         this.log('Leave: menu button, found', leave ? 'the leave button' : 'nothing')
       }
