@@ -541,6 +541,7 @@ class FortniteBot {
     const track: { x: number; y: number; d: number; ms: number }[] = []
     let lastShot: Awaited<ReturnType<typeof grabGray>> = null
     if (target) {
+      let liveTarget: { x: number; y: number } = { x: target.x, y: target.y }
       const started = Date.now()
       this.log('Bus: watching for the bus, target', target)
       let prev = await grabGray(this.config.markerColor)
@@ -561,6 +562,11 @@ class FortniteBot {
           continue
         }
         lastShot = cur
+        // The open map follows her while she rides (her arrow stays in the middle and the island slides):
+        // the start is found again on this picture each time
+        const box = this.navRoute?.islandSpot ? islandBox(cur, !!this.islandSize) : null
+        const live = box && this.navRoute?.islandSpot ? this.spotInIsland(box, this.navRoute.islandSpot) : null
+        if (live) liveTarget = live
         // Her own arrow rides the bus (the bus itself isn't always drawn on this map): follow it first;
         // something moving on the map is the fallback
         const arrows = (await findPlayerArrowOnMap([{ x: target.x, y: target.y - w * 0.006, r: w * 0.007 }])).filter((c) => c.iou >= 0.65)
@@ -573,7 +579,7 @@ class FortniteBot {
         prev = cur
         if (!mover) continue
         // The marker just placed may pulse; that isn't the bus
-        if (Math.hypot(mover.x - target.x, mover.y - target.y) < w * 0.02) continue
+        if (Math.hypot(mover.x - liveTarget.x, mover.y - liveTarget.y) < w * 0.02) continue
         // A jump across the map is noise, not the bus
         if (last && Math.hypot(mover.x - last.x, mover.y - last.y) > w * 0.1) {
           last = mover
@@ -601,7 +607,7 @@ class FortniteBot {
           }
         }
         last = mover
-        const d = Math.hypot(mover.x - target.x, mover.y - target.y)
+        const d = Math.hypot(mover.x - liveTarget.x, mover.y - liveTarget.y)
         track.push({ x: mover.x, y: mover.y, d: Math.round(d), ms: Date.now() - started })
         if (d < best) {
           best = d
@@ -612,8 +618,8 @@ class FortniteBot {
         if (track.length >= 4 && (rising >= 3 || d < w * 0.03)) break
       }
       if (last) {
-        this.jumpBearing = mapBearing(last, target)
-        this.jumpDistancePx = Math.hypot(last.x - target.x, last.y - target.y)
+        this.jumpBearing = mapBearing(last, liveTarget)
+        this.jumpDistancePx = Math.hypot(last.x - liveTarget.x, last.y - liveTarget.y)
       }
       this.mapTarget = target
       if (track.length >= 2) {
