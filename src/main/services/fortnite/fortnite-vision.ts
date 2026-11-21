@@ -741,6 +741,41 @@ export async function findMinimapMarker(): Promise<{ dx: number; dy: number } | 
   return { dx: sx - w * MINIMAP_ARROW.x, dy: sy - h * MINIMAP_ARROW.y }
 }
 
+/**
+ * The densest patch of chest gold on screen (chests shimmer bright gold), screen coordinates, with how
+ * many gold pixels it holds. HUD corners are skipped. Null when there's no real patch of it.
+ */
+export async function findChestGlow(): Promise<{ x: number; y: number; n: number } | null> {
+  const { w, h } = screenSize()
+  const look = await lookAtScreen({ x: 0, y: 0, w, h, jpeg: true, maxSide: 480, quality: 85 })
+  if (!look?.jpeg) return null
+  const image = nativeImage.createFromBuffer(Buffer.from(look.jpeg, 'base64'))
+  const { width: W, height: H } = image.getSize()
+  const bgra = image.toBitmap()
+  const mask = new Uint8Array(W * H)
+  for (let y = Math.floor(H * 0.12); y < Math.floor(H * 0.85); y++) {
+    for (let x = Math.floor(W * 0.05); x < Math.floor(W * 0.95); x++) {
+      if (x > W * 0.83 && y < H * 0.3) continue // minimap
+      const i = (y * W + x) * 4
+      const b = bgra[i]
+      const g = bgra[i + 1]
+      const r = bgra[i + 2]
+      if (r > 210 && g > 150 && g < 235 && b < 90 && r - b > 140) mask[y * W + x] = 1
+    }
+  }
+  const win = Math.max(6, Math.round(W / 40))
+  let best = { n: 0, x: 0, y: 0 }
+  for (let y = 0; y + win < H; y += 2) {
+    for (let x = 0; x + win < W; x += 2) {
+      let n = 0
+      for (let j = 0; j < win; j++) for (let i = 0; i < win; i++) n += mask[(y + j) * W + x + i]
+      if (n > best.n) best = { n, x: x + win / 2, y: y + win / 2 }
+    }
+  }
+  if (best.n < win * win * 0.12) return null
+  return { x: Math.round((best.x * w) / W), y: Math.round((best.y * h) / H), n: best.n }
+}
+
 /** Where the arrow sits (fractions of the screen) and how far around it to look */
 export const MINIMAP_ARROW = { x: 0.917, y: 0.1475, r: 0.018 }
 

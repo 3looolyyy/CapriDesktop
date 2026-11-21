@@ -20,7 +20,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { MarkerSighting } from './fortnite-vision'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, type IslandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, findChestGlow, type IslandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -135,6 +135,89 @@ class FortniteBot {
   private trialSpot: { x: number; y: number } | null = null
   /** The glider out as soon as she leaves the bus when the target is far */
   public earlyGlider = false
+  /** No recorded route: once down she looks for chests herself (their gold shimmer, then the prompt) */
+  public hunt = false
+  public huntMs = 150_000
+
+  /**
+   * Looks for chests on her own: the open prompt on screen opens one; otherwise she heads for the
+   * nearest gold shimmer; nothing in view, she turns to look around and then walks on a bit.
+   */
+  private async huntChests(ms: number): Promise<void> {
+    this.phase = 'route'
+    const { w, h } = screenSize()
+    const k = this.config.keys
+    const prompt: Rect = { x: Math.round(w * 0.3), y: Math.round(h * 0.35), w: Math.round(w * 0.4), h: Math.round(h * 0.4) }
+    const started = Date.now()
+    let walking = false
+    let looked = 0
+    let lastProgress = Date.now()
+    let lastN = 0
+    const stopWalking = async (): Promise<void> => {
+      if (walking) await fortniteInput.key(k.forward, false)
+      walking = false
+    }
+    this.log('Hunt: looking for chests for', ms / 1000, 's')
+    try {
+      while (Date.now() - started < ms) {
+        this.check()
+        await this.checkEliminated()
+        if (await findOnScreen(this.config.words.chest, prompt, this.lang)) {
+          await stopWalking()
+          this.log('Hunt: chest prompt')
+          await this.openChest()
+          looked = 0
+          continue
+        }
+        const glow = await findChestGlow()
+        if (glow) {
+          looked = 0
+          const offX = (glow.x - w / 2) / (w / 2)
+          await this.turn(offX * 35, 0)
+          if (!walking) {
+            await fortniteInput.key(k.forward, true)
+            walking = true
+          }
+          // Getting nearer: the patch grows; not growing for a while, a wall is in the way
+          if (glow.n > lastN + 3) {
+            lastN = glow.n
+            lastProgress = Date.now()
+          } else if (Date.now() - lastProgress > 3500) {
+            this.log('Hunt: stuck going for the gold, jumping and stepping aside')
+            await this.tap(k.jump)
+            const side = Math.random() < 0.5 ? k.left : k.right
+            await fortniteInput.key(side, true)
+            await this.wait(900)
+            await fortniteInput.key(side, false)
+            lastProgress = Date.now()
+            lastN = 0
+          }
+          await this.wait(200)
+          continue
+        }
+        lastN = 0
+        // Nothing gold in view: look around in steps, then walk on a little
+        await stopWalking()
+        if (looked < 8) {
+          await this.turn(45, 0)
+          looked++
+          await this.wait(250)
+        } else {
+          this.log('Hunt: nothing in view, walking on')
+          await fortniteInput.key(k.sprint, true)
+          await fortniteInput.key(k.forward, true)
+          await this.wait(2500)
+          await fortniteInput.key(k.forward, false)
+          await fortniteInput.key(k.sprint, false)
+          looked = 0
+        }
+      }
+    } finally {
+      await fortniteInput.key(k.forward, false)
+      await fortniteInput.key(k.sprint, false)
+    }
+    this.log('Hunt: done, chests this match', this.sessionChests)
+  }
 
   /** How far the marker is once she's down: the last reading in the air if fresh, else a new look */
   private async landingDistance(): Promise<number | null> {
@@ -320,9 +403,14 @@ class FortniteBot {
             await this.leave()
             continue
           }
-          if (!this.landOnly && (landedM == null || landedM > 150)) {
+          if (!this.landOnly && !this.hunt && (landedM == null || landedM > 150)) {
             this.log('Landed too far from the start:', landedM, 'm; leaving for another match')
             this.speak(this.es ? '[curious] Caí muy lejos del punto. Salgo y busco otra partida.' : '[curious] Landed too far from the start. Leaving for another match.')
+            await this.leave()
+            continue
+          }
+          if (this.hunt) {
+            await this.huntChests(this.huntMs)
             await this.leave()
             continue
           }
