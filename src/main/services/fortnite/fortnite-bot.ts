@@ -949,6 +949,7 @@ class FortniteBot {
     this.playerSeenAt = Date.now()
     let forwardHeld = true
     let diving = false
+    let diveStart = 0
     // First look with the camera level: face the marker
     const first = await this.navigateByMap()
     lastNav = Date.now()
@@ -998,7 +999,9 @@ class FortniteBot {
           this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
         }
         if (diving) {
-          // Coming straight down: no more steering, just wait to touch the ground
+          // Coming straight down: no more steering, just wait to touch the ground. Without a label to
+          // read she can't tell she's down: 20 s at most (she once stood still until someone shot her)
+          if (Date.now() - diveStart > 20_000) break
           if (marker?.distance != null && marker.distance <= this.config.arriveDistance) break
           if (marker?.distance != null) {
             if (marker.distance < closest - 2) {
@@ -1062,6 +1065,7 @@ class FortniteBot {
             await this.turn(0, 85 - pitch)
             pitch = 85
             diving = true
+            diveStart = Date.now()
             // On the glider looking down still carries her on fast (she flew 65 px past once): back held brakes
             await fortniteInput.key(this.config.keys.back, true)
             this.log('Glide: close above it, diving and braking')
