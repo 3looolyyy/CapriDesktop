@@ -33,6 +33,7 @@ export function startFortniteDevRoute(): void {
         fortniteBot.trialSpots = trials ? trials.split(';').map((p) => { const [x, y] = p.split(',').map(Number); return { x, y } }) : null
         fortniteBot.earlyGlider = url.searchParams.get('early') === '1'
         fortniteBot.hunt = url.searchParams.get('hunt') === '1'
+        fortniteBot.reachTest = url.searchParams.get('reach') === '1'
       }
       if (url.pathname === '/play') return send(await fortniteBot.start(url.searchParams.get('route') || undefined).then((r) => ({ ok: r.ok, reason: r.reason, route: r.route?.name })))
       if (url.pathname === '/stop') {

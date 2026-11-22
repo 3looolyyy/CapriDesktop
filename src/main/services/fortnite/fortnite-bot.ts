@@ -135,6 +135,9 @@ class FortniteBot {
   private trialSpot: { x: number; y: number } | null = null
   /** The glider out as soon as she leaves the bus when the target is far */
   public earlyGlider = false
+  /** Testing: every match only fly, land and walk to the start, logging how close she got */
+  public reachTest = false
+  public reachLog: { landedM: number | null; ok: boolean; at: string }[] = []
   /** No recorded route: once down she looks for chests herself (their gold shimmer, then the prompt) */
   public hunt = false
   public huntMs = 150_000
@@ -415,9 +418,22 @@ class FortniteBot {
             await this.leave()
             continue
           }
-          if (!this.landOnly && !this.hunt && (landedM == null || landedM > 150)) {
+          if (!this.landOnly && !this.hunt && !this.reachTest && (landedM == null || landedM > 150)) {
             this.log('Landed too far from the start:', landedM, 'm; leaving for another match')
             this.speak(this.es ? '[curious] Caí muy lejos del punto. Salgo y busco otra partida.' : '[curious] Landed too far from the start. Leaving for another match.')
+            await this.leave()
+            continue
+          }
+          if (this.reachTest) {
+            // Testing: only get to the start point and say how close she got
+            let ok = false
+            for (let i = 0; i < 3 && !ok; i++) ok = await this.walkToAnchor()
+            const { w: sw, h: sh } = screenSize()
+            const look = await lookAtScreen({ x: 0, y: 0, w: sw, h: sh, jpeg: true, maxSide: 1280, quality: 80 })
+            if (look?.jpeg) this.saveDebug('reach', look.jpeg, { landedM, ok })
+            this.reachLog.push({ landedM, ok, at: new Date().toISOString() })
+            this.log('Reach result:', JSON.stringify({ landedM, ok, tally: `${this.reachLog.filter((r) => r.ok).length}/${this.reachLog.length}` }))
+            if (ok) await this.wait(4000)
             await this.leave()
             continue
           }
@@ -1345,152 +1361,124 @@ class FortniteBot {
   /** From wherever she landed to the start of the route: walks onto the marker until it reads ~0 m */
   private async walkToAnchor(): Promise<boolean> {
     this.phase = 'anchor'
-    const { w } = screenSize()
+    const { w, h } = screenSize()
     const k = this.config.keys
     const started = Date.now()
     let best = Infinity
-    // Right after landing, the metres last read on her marker: other labels nearby (another
-    // objective "45 m") then don't pass for it
-    // Only a fresh reading: the last one in the air (180 m) once let a 224 m fruit pass for the marker
-    // that was really 21 m away after landing
+    // Only a fresh, plausible reading from the air: other labels nearby (fruits, quests) must not pass for it
     let expected: number | null = this.glideMarkerM && Date.now() - this.glideMarkerM.at < 8_000 && this.glideMarkerM.m <= 150 ? this.glideMarkerM.m : null
     this.glideMarkerM = null
     let walking = false
     let sprinting = false
-    let lost = 0
     let lastSeenM: number | null = null
-    let progressM = Infinity
+    let progress = Infinity
     let progressAt = Date.now()
     let unstick = 0
+    let searching = 0
+    const halt = async (): Promise<void> => {
+      if (walking) await fortniteInput.key(k.forward, false)
+      walking = false
+    }
+    const go = async (sprint: boolean): Promise<void> => {
+      if (sprint !== sprinting) {
+        await fortniteInput.key(k.sprint, sprint)
+        sprinting = sprint
+      }
+      if (!walking) await fortniteInput.key(k.forward, true)
+      walking = true
+    }
     try {
-      while (Date.now() - started < 90_000) {
-        // By its distance label first (any colour); by colour only with metres next to it
-        // Walking she's always near it: anything far is another objective (a "492 m" once turned her round)
-        let marker: MarkerSighting | null = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) ? best + 40 : 150)
-        if (!marker) {
-          const seen = await findMarker(this.matchMarkerColor || this.config.markerColor, this.lang)
-          // By colour the white text of other objectives passes too ("1163 m", "415 m" fruits once took
-          // over 7 m from the start): only metres that fit
-          const ref = Number.isFinite(best) ? best : expected
-          const fits = (m: number): boolean => (ref != null ? Math.abs(m - ref) <= Math.max(30, ref * 0.35) : m <= 150)
-          if (seen && seen.distance != null && fits(seen.distance)) marker = seen
+      while (Date.now() - started < 120_000) {
+        this.check()
+        // Direction from the minimap (her arrow in the middle, the blue pin, north up): always there,
+        // unlike the label on screen that slides to the edges. Metres from the label when it can be read
+        const mm = await findMinimapMarker()
+        const label = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) ? best + 40 : 150)
+        const d = label?.distance ?? null
+        const px = mm ? Math.hypot(mm.dx, mm.dy) : null
+        if (d != null && px != null && px > 6 && d > 8) this.mmScale = this.mmScale ? this.mmScale * 0.8 + (d / px) * 0.2 : d / px
+        const metres = d ?? (px != null && this.mmScale ? Math.round(px * this.mmScale) : null)
+        if (metres != null) {
+          lastSeenM = metres
+          if (metres < best) best = metres
+          expected = null
         }
-        if (!marker) {
+        if (d != null && d <= Math.max(3, this.config.anchorDistance)) break
+        if (d == null && px != null && px <= 2.5) break
+        if (!mm && !label) {
+          await halt()
           await this.checkEliminated()
-          // Behind her: stop and turn to find it
-          if (walking) {
-            await fortniteInput.key(k.forward, false)
-            walking = false
-          }
-          if (++lost > 10) break
+          if (++searching > 12) break
           await this.turn(60, 0)
           await this.wait(200)
           continue
         }
-        lost = 0
-        const d = marker.distance
-        if (d != null) lastSeenM = d
-        if (d != null) {
-          if (d <= Math.max(3, this.config.anchorDistance)) break
-          // It got close and then started growing: she walked past it, this is as close as it gets
-          if (best <= 6 && d > best + 1) break
-          best = Math.min(best, d)
-          expected = null
-        }
-        let offX = (marker.x - w / 2) / (w / 2)
-        // Which way it is from the minimap first (the pin and her arrow are always there, north up);
-        // the label on screen slides to the edges and the bottom when it's close or behind
-        const mm = await findMinimapMarker()
-        // Her minimap arrow hides under the pin up close: then the compass
-        const facing = mm ? await this.cameraHeading() : null
-        if (mm && facing != null && Math.hypot(mm.dx, mm.dy) > 2) {
-          const bearing = (Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI
-          const turnBy = headingDelta(facing, (bearing + 360) % 360)
-          if (Math.abs(turnBy) > 25) {
-            if (walking) {
-              await fortniteInput.key(k.forward, false)
-              walking = false
-            }
-            await this.turn(turnBy, 0)
-            await this.wait(150)
-            progressAt = Date.now()
+        searching = 0
+        let turnBy: number
+        if (mm) {
+          const facing = await this.cameraHeading()
+          if (facing == null) {
+            await halt()
+            await this.wait(200)
             continue
           }
-          offX = turnBy / 45
-        } else if (marker.y > screenSize().h * 0.88) {
-          // Pinned to the bottom of the screen (with the little down arrow): it's behind her. Walking on
-          // took her past it and away
-          if (walking) {
-            await fortniteInput.key(k.forward, false)
-            walking = false
-          }
-          this.log('Walk: marker behind,', d, 'm: turning round')
-          await this.turn(offX < 0 ? -150 : 150, 0)
-          await this.wait(250)
+          const bearing = (Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI
+          turnBy = headingDelta(facing, (bearing + 360) % 360)
+        } else {
+          // Label only: its place on screen (pinned to the bottom = behind her)
+          turnBy = label!.y > h * 0.88 ? 150 : ((label!.x - w / 2) / (w / 2)) * 45
+        }
+        const near = metres != null && metres < 12
+        // Not facing it: stand and turn first (turning while walking made her circle round the spot)
+        if (Math.abs(turnBy) > (near ? 12 : 25)) {
+          await halt()
+          await this.turn(turnBy, 0)
+          await this.wait(180)
           progressAt = Date.now()
           continue
         }
-        // Close to it: stand still and face it first, then step; walking while turning made her circle
-        // round it and walk past
-        if (d != null && d < 15 && Math.abs(offX) > 0.08) {
-          if (walking) {
-            await fortniteInput.key(k.forward, false)
-            walking = false
-          }
-          await this.turn(offX * 45, 0)
-          await this.wait(150)
-          progressAt = Date.now()
-          continue
-        }
-        await this.turn(offX * 40, 0)
-        // Stuck against a wall (the metres don't go down): jump to climb over, then go round it sideways
-        if (d != null && d >= 15) {
-          if (d < progressM - 2) {
-            progressM = d
+        await this.turn(turnBy * 0.8, 0)
+        // Stuck against something: the distance doesn't go down. Jump, then step round it sideways
+        const gauge = metres ?? (px != null ? px * 2 : null)
+        if (gauge != null) {
+          if (gauge < progress - 1.5) {
+            progress = gauge
             progressAt = Date.now()
             unstick = 0
-          } else if (Date.now() - progressAt > 3000) {
+          } else if (Date.now() - progressAt > 2500 && !near) {
             unstick++
-            this.log('Walk: stuck at', d, 'm, try', unstick)
-            await fortniteInput.key(k.forward, true)
-            walking = true
+            this.log('Walk: stuck at', metres, 'm, try', unstick)
+            await go(false)
             await this.tap(k.jump)
+            await this.wait(400)
             if (unstick >= 2) {
               const side = Math.floor(unstick / 2) % 2 === 0 ? k.right : k.left
               await fortniteInput.key(side, true)
-              await this.wait(1500 + 500 * Math.min(4, unstick))
+              await this.wait(1200 + 400 * Math.min(5, unstick))
               await fortniteInput.key(side, false)
             }
             progressAt = Date.now()
           }
         }
-        const wantSprint = d == null || d > 8
-        if (wantSprint !== sprinting) {
-          await this.key(k.sprint, wantSprint)
-          sprinting = wantSprint
-        }
-        if (!walking) {
-          await this.key(k.forward, true)
-          walking = true
-        }
-        // Close up, short steps so she doesn't walk past it
-        const close = d != null && d < 5
-        await this.wait(close ? 120 : 250)
-        if (close) {
-          await fortniteInput.key(k.forward, false)
-          walking = false
-        }
+        await go(metres == null || metres > 10)
+        // The last metres in short steps, so she stops on it
+        if (near) {
+          await this.wait(metres! < 5 ? 110 : 200)
+          await halt()
+        } else await this.wait(250)
       }
     } finally {
       await fortniteInput.key(k.forward, false)
       await fortniteInput.key(k.sprint, false)
     }
-    // The next try picks up the same label (a "580 m" quest item once took over after a retry)
     if (lastSeenM != null) this.glideMarkerM = { m: lastSeenM, at: Date.now() }
     const reached = best <= Math.max(6, this.config.anchorDistance + 2)
     this.log(reached ? 'At the start of the route, closest' : 'Did not reach the start of the route, closest', best, 'm')
     return reached
   }
+
+  /** Metres per minimap pixel, learnt from label readings while walking */
+  private mmScale: number | null = null
 
   /** The recorded route: start point, facing, then one piece per chest */
   private async replay(route: RecordedRoute): Promise<void> {
