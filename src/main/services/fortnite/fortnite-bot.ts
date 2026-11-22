@@ -1066,8 +1066,11 @@ class FortniteBot {
             pitch = 85
             diving = true
             diveStart = Date.now()
-            // On the glider looking down still carries her on fast (she flew 65 px past once): back held brakes
+            // On the glider looking down still carries her on fast (she flew 65 px past once): a short tap of
+            // back takes the speed off. Held, it flew her backwards 100 px
             await fortniteInput.key(this.config.keys.back, true)
+            await sleep(1200)
+            await fortniteInput.key(this.config.keys.back, false)
             this.log('Glide: close above it, diving and braking')
           }
         } else if (!this.mapTarget) {
