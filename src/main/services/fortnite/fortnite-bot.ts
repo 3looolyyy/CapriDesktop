@@ -558,6 +558,8 @@ class FortniteBot {
     let lastShot: Awaited<ReturnType<typeof grabGray>> = null
     if (target) {
       let liveTarget: { x: number; y: number } = { x: target.x, y: target.y }
+      const pulsers: { x: number; y: number; r: number }[] = [{ x: target.x, y: target.y, r: w * 0.02 }]
+      const seenAt: { x: number; y: number; at: number }[] = []
       const started = Date.now()
       this.log('Bus: watching for the bus, target', target)
       let prev = await grabGray(this.config.markerColor)
@@ -585,7 +587,21 @@ class FortniteBot {
         if (live) liveTarget = live
         // The bus (a pirate ship this season, her white pin on top) is what moves on the map; her arrow
         // only shows up once she has jumped
-        const mover = findMover(prev, cur)
+        // Icons that blink in place (bosses, quest pins) are changes too: a change seen again at the same
+        // spot a while later is one of those, and is left out from then on. The ship keeps moving
+        let mover = findMover(prev, cur, pulsers)
+        if (mover) {
+          const now = Date.now()
+          const m = mover
+          const again = seenAt.find((p) => Math.hypot(p.x - m.x, p.y - m.y) < w * 0.006 && now - p.at > 1200)
+          if (again) {
+            pulsers.push({ x: m.x, y: m.y, r: w * 0.018 })
+            this.log('Bus track: blinking icon at', { x: m.x, y: m.y }, 'left out')
+            mover = findMover(prev, cur, pulsers)
+          }
+          if (mover) seenAt.push({ x: mover.x, y: mover.y, at: now })
+          if (seenAt.length > 40) seenAt.splice(0, seenAt.length - 40)
+        }
         prev = cur
         if (!mover) continue
         // The marker just placed may pulse; that isn't the bus
@@ -1266,6 +1282,7 @@ class FortniteBot {
   private async checkEliminated(): Promise<void> {
     const back = await findOnScreen(this.config.words.eliminated.filter((w) => w.split(' ').length > 1), undefined, this.lang)
     if (!back) return
+    this.log('Eliminated (', back.text, ')')
     this.speak(this.es ? '[sad] Me eliminaron. Vuelvo al lobby.' : '[sad] I got eliminated. Back to the lobby.')
     throw new Eliminated()
   }
