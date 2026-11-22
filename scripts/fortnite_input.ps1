@@ -56,6 +56,9 @@ public static class CapriFortniteInput {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out WinRect r);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    public struct WinRect { public int L, T, R, B; }
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
@@ -179,6 +182,13 @@ public static class CapriFortniteInput {
             Key("alt", true); Key("alt", false);
             SetForegroundWindow(h);
             Thread.Sleep(150);
+            // Everything she reads off the screen assumes the game fills it: a window (after Alt+Tab,
+            // say) goes back to full screen with Alt+Enter
+            WinRect r;
+            if (GetWindowRect(h, out r) && (r.R - r.L < GetSystemMetrics(0) - 8 || r.B - r.T < GetSystemMetrics(1) - 8)) {
+                Key("alt", true); Key("enter", true); Thread.Sleep(40); Key("enter", false); Key("alt", false);
+                Thread.Sleep(1500);
+            }
             return string.Equals(Foreground(), processName, StringComparison.OrdinalIgnoreCase);
         }
         return false;
