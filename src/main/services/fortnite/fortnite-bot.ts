@@ -1054,7 +1054,9 @@ class FortniteBot {
             await this.turn(0, 85 - pitch)
             pitch = 85
             diving = true
-            this.log('Glide: close above it, diving')
+            // On the glider looking down still carries her on fast (she flew 65 px past once): back held brakes
+            await fortniteInput.key(this.config.keys.back, true)
+            this.log('Glide: close above it, diving and braking')
           }
         } else if (!this.mapTarget) {
           if (!lostSince) lostSince = Date.now()
@@ -1069,6 +1071,7 @@ class FortniteBot {
       }
     } finally {
       await fortniteInput.key(this.config.keys.forward, false)
+      await fortniteInput.key(this.config.keys.back, false)
     }
     await this.wait(this.config.landWaitMs)
     // Look straight ahead again for the route (it was recorded looking ahead)
@@ -1415,7 +1418,18 @@ class FortniteBot {
         // Direction from the minimap (her arrow in the middle, the blue pin, north up): always there,
         // unlike the label on screen that slides to the edges. Metres from the label when it can be read
         const mm = await findMinimapMarker()
-        const label = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) ? best + 40 : 150)
+        let label = await findMarkerText(this.lang, Number.isFinite(best) ? best : expected, Number.isFinite(best) ? best + 40 : 400)
+        let facingNow: number | null = null
+        if (mm) facingNow = await this.cameraHeading()
+        // A label is hers only where the minimap says the marker is: ahead → near the middle, behind →
+        // pinned to the bottom, to a side → that side ("9 m" labels of other things once passed for it)
+        if (label && mm && facingNow != null && Math.hypot(mm.dx, mm.dy) > 4) {
+          const rel = headingDelta(facingNow, ((Math.atan2(mm.dx, -mm.dy) * 180) / Math.PI + 360) % 360)
+          const lx = (label.x - w / 2) / (w / 2)
+          const behindPinned = label.y > h * 0.88
+          const agrees = Math.abs(rel) > 120 ? behindPinned || Math.abs(lx) > 0.8 : Math.abs(rel) < 50 ? Math.abs(lx - rel / 50) < 0.6 && !behindPinned : Math.sign(lx) === Math.sign(rel)
+          if (!agrees) label = null
+        }
         const d = label?.distance ?? null
         const px = mm ? Math.hypot(mm.dx, mm.dy) : null
         if (d != null && px != null && px > 6 && d > 8) this.mmScale = this.mmScale ? this.mmScale * 0.8 + (d / px) * 0.2 : d / px
@@ -1438,7 +1452,7 @@ class FortniteBot {
         searching = 0
         let turnBy: number
         if (mm) {
-          const facing = await this.cameraHeading()
+          const facing = facingNow
           if (facing == null) {
             await halt()
             await this.wait(200)
