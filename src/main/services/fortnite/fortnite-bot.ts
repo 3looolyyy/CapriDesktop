@@ -560,6 +560,8 @@ class FortniteBot {
       let liveTarget: { x: number; y: number } = { x: target.x, y: target.y }
       const pulsers: { x: number; y: number; r: number }[] = [{ x: target.x, y: target.y, r: w * 0.02 }]
       const seenAt: { x: number; y: number; at: number }[] = []
+      let savedFrames = 0
+      let lastFrameSave = 0
       const frames: { shot: NonNullable<Awaited<ReturnType<typeof grabGray>>>; at: number }[] = []
       const started = Date.now()
       this.log('Bus: watching for the bus, target', target)
@@ -590,6 +592,12 @@ class FortniteBot {
         // only shows up once she has jumped
         // Icons that blink in place (bosses, quest pins) are changes too: a change seen again at the same
         // spot a while later is one of those, and is left out from then on. The ship keeps moving
+        // A few raw pictures of the bus ride, to study how the ship looks
+        if (savedFrames < 6 && Date.now() - lastFrameSave > 2500) {
+          savedFrames++
+          lastFrameSave = Date.now()
+          this.saveDebug('bus-frame', cur.jpeg, { liveTarget, ms: Date.now() - started })
+        }
         // Compared with the picture from ~2 s back: the slow see-through ship shows up as a big patch
         frames.push({ shot: cur, at: Date.now() })
         while (frames.length > 1 && Date.now() - frames[1].at >= 2000) frames.shift()
