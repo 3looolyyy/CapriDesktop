@@ -1412,6 +1412,7 @@ class FortniteBot {
       if (!walking) await fortniteInput.key(k.forward, true)
       walking = true
     }
+    await this.closeOverlays()
     try {
       while (Date.now() - started < 120_000) {
         this.check()
@@ -1443,6 +1444,7 @@ class FortniteBot {
         if (d == null && px != null && px <= 2.5) break
         if (!mm && !label) {
           await halt()
+          if (await this.closeOverlays()) continue
           await this.checkEliminated()
           if (++searching > 12) break
           await this.turn(60, 0)
@@ -1511,6 +1513,16 @@ class FortniteBot {
     const reached = best <= Math.max(6, this.config.anchorDistance + 2)
     this.log(reached ? 'At the start of the route, closest' : 'Did not reach the start of the route, closest', best, 'm')
     return reached
+  }
+
+  /** The inventory or another panel open over the game hides the minimap and the marker: Esc closes it */
+  private async closeOverlays(): Promise<boolean> {
+    const open = await findOnScreen(['soltar objeto', 'espiritu equipado', 'inspeccionar', 'drop item', 'equipped spirit'], undefined, this.lang)
+    if (!open) return false
+    this.log('A panel is open over the game (inventory?): closing it')
+    await this.tap(this.config.keys.menu)
+    await this.wait(600)
+    return true
   }
 
   /** Metres per minimap pixel, learnt from label readings while walking */
