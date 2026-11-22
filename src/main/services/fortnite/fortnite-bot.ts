@@ -954,8 +954,11 @@ class FortniteBot {
     this.playerOnMap = this.busMotion ? { x: this.busMotion.x, y: this.busMotion.y } : null
     this.playerSeenAt = Date.now()
     let forwardHeld = true
+    let gliderOut = false
     let diving = false
     let diveStart = 0
+    let stillM: number | null = null
+    let stillAt = 0
     // First look with the camera level: face the marker
     const first = await this.navigateByMap()
     lastNav = Date.now()
@@ -965,9 +968,12 @@ class FortniteBot {
     await this.turn(0, pitch)
     await this.key(this.config.keys.forward, true)
     // Far away: the glider out at once (Space) — it comes down slower than a skydive, so it reaches farther
-    if (this.earlyGlider && far > w * 0.06) {
+    // Only for a long way: on the glider she comes down slowly and keeps drifting on, so the landing is
+    // far less exact than a skydive (which drops almost straight down)
+    if (this.earlyGlider && far > w * 0.1) {
       await sleep(1500)
       await this.tap(this.config.keys.jump)
+      gliderOut = true
       this.log('Glide: glider out early, target', Math.round(far), 'px away')
     }
     try {
@@ -1005,15 +1011,19 @@ class FortniteBot {
           this.log('Glide', Math.round((Date.now() - started) / 1000), 's: marker', marker ? { x: marker.x, y: marker.y, m: marker.distance } : 'not seen')
         }
         if (diving) {
-          // Coming straight down: no more steering, just wait to touch the ground. Without a label to
-          // read she can't tell she's down: 20 s at most (she once stood still until someone shot her)
-          if (Date.now() - diveStart > 20_000) break
-          if (marker?.distance != null && marker.distance <= this.config.arriveDistance) break
-          if (marker?.distance != null) {
-            if (marker.distance < closest - 2) {
-              closest = marker.distance
-              closestAt = Date.now()
-            } else if (Date.now() - closestAt > 6000) break
+          // Coming straight down, no more steering. Down when her marker's metres stop changing (falling,
+          // they keep going down); 60 s at most
+          if (Date.now() - diveStart > 60_000) break
+          const md = marker?.distance ?? null
+          if (md != null && md <= this.config.arriveDistance) break
+          if (md != null) {
+            if (stillM == null || Math.abs(md - stillM) > 1.5) {
+              stillM = md
+              stillAt = Date.now()
+            } else if (Date.now() - stillAt > 4000) {
+              this.log('Glide: the metres stopped changing, she is down at', md, 'm')
+              break
+            }
           }
           await this.wait(200)
           continue
@@ -1061,7 +1071,7 @@ class FortniteBot {
             await fortniteInput.key(this.config.keys.forward, false)
             await fortniteInput.key(this.config.keys.forward, true)
           }
-          if (nav && nav.distance < w * 0.035 && pitch < 85) {
+          if (nav && nav.distance < w * (gliderOut ? 0.03 : 0.02) && pitch < 85) {
             // Close above it: stop flying on and come straight down. Steering this close made her circle
             // round the spot (each look a big turn the other way) and drift off over the sea
             if (forwardHeld) {
