@@ -20,7 +20,7 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import type { MarkerSighting } from './fortnite-vision'
-import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, islandBox, findChestGlow, type IslandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
+import { cutMapTemplate, findMapTemplateAnyZoom, findMarker, findMarkerText, findMover, normalizeText, readAltitude, readAltitudeLeft, readMinimapHeading, findPlayerArrowOnMap, mapBearing, changedPixelsNear, newColourNear, findNameLike, findOnScreen, findWords, grabGray, headingDelta, findShipMove, islandBox, findChestGlow, type IslandBox, findMinimapMarker, markerOnMap, readHeading, readText, screenSize, type MapTemplate, type Rect } from './fortnite-vision'
 import { loadFortniteConfig, loadFortniteStats, saveFortniteConfig, saveFortniteStats, type FortniteConfig, type FortniteRoute, type FortniteStats, type RouteStep } from './fortnite-config'
 import { buildRecordedRoute, loadRecordedRoute, saveRecordedRoute, type ChestMark, type RecordedRoute } from './fortnite-recording'
 
@@ -560,6 +560,7 @@ class FortniteBot {
       let liveTarget: { x: number; y: number } = { x: target.x, y: target.y }
       const pulsers: { x: number; y: number; r: number }[] = [{ x: target.x, y: target.y, r: w * 0.02 }]
       const seenAt: { x: number; y: number; at: number }[] = []
+      const frames: { shot: NonNullable<Awaited<ReturnType<typeof grabGray>>>; at: number }[] = []
       const started = Date.now()
       this.log('Bus: watching for the bus, target', target)
       let prev = await grabGray(this.config.markerColor)
@@ -589,7 +590,11 @@ class FortniteBot {
         // only shows up once she has jumped
         // Icons that blink in place (bosses, quest pins) are changes too: a change seen again at the same
         // spot a while later is one of those, and is left out from then on. The ship keeps moving
-        let mover = findMover(prev, cur, pulsers)
+        // Compared with the picture from ~2 s back: the slow see-through ship shows up as a big patch
+        frames.push({ shot: cur, at: Date.now() })
+        while (frames.length > 1 && Date.now() - frames[1].at >= 2000) frames.shift()
+        const far = Date.now() - frames[0].at >= 1500 ? frames[0].shot : null
+        let mover = (far && findShipMove(far, cur, pulsers)) || findMover(prev, cur, pulsers)
         if (mover) {
           const now = Date.now()
           const m = mover
@@ -597,7 +602,7 @@ class FortniteBot {
           if (again) {
             pulsers.push({ x: m.x, y: m.y, r: w * 0.018 })
             this.log('Bus track: blinking icon at', { x: m.x, y: m.y }, 'left out')
-            mover = findMover(prev, cur, pulsers)
+            mover = (far && findShipMove(far, cur, pulsers)) || findMover(prev, cur, pulsers)
           }
           if (mover) seenAt.push({ x: mover.x, y: mover.y, at: now })
           if (seenAt.length > 40) seenAt.splice(0, seenAt.length - 40)

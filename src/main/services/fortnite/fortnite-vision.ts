@@ -558,6 +558,29 @@ export function findMover(prev: GrayShot, cur: GrayShot, exclude: { x: number; y
   return spot ? { x: Math.round(spot.x * cur.scale), y: Math.round(spot.y * cur.scale), count: spot.count } : null
 }
 
+/**
+ * The bus on the open map this season: a big, see-through ship drawing. Between two pictures a couple
+ * of seconds apart it leaves a large patch of small changes (blinking icons are small and strong).
+ */
+export function findShipMove(prev: GrayShot, cur: GrayShot, exclude: { x: number; y: number; r: number }[] = []): { x: number; y: number; count: number } | null {
+  if (prev.width !== cur.width || prev.height !== cur.height) return null
+  const W = cur.width
+  const H = cur.height
+  const mask = new Uint8Array(W * H)
+  for (let i = 0; i < mask.length; i++) if (Math.abs(cur.gray[i] - prev.gray[i]) > 16) mask[i] = 1
+  for (const e of exclude) {
+    const cx = e.x / cur.scale
+    const cy = e.y / cur.scale
+    const r = e.r / cur.scale
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) {
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) mask[y * W + x] = 0
+    }
+  }
+  const win = Math.max(16, Math.round(W / 26))
+  const spot = densestSpot(mask, W, H, { x0: 0.25, x1: 0.78, y0: 0.08, y1: 0.92 }, win, Math.round(win * win * 0.22))
+  return spot ? { x: Math.round(spot.x * cur.scale), y: Math.round(spot.y * cur.scale), count: spot.count } : null
+}
+
 /** Compass bearing from one map point to another (map is north-up): 0 = north, 90 = east */
 export function mapBearing(from: { x: number; y: number }, to: { x: number; y: number }): number {
   const deg = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI
