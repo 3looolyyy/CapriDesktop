@@ -425,8 +425,14 @@ class FortniteBot {
             continue
           }
           if (this.reachTest) {
-            // Testing: only get to the start point and say how close she got
+            // Testing: only get to the start point and say how close she got (far off, no walking: next match)
             let ok = false
+            if (landedM != null && landedM > 150) {
+              this.reachLog.push({ landedM, ok: false, at: new Date().toISOString() })
+              this.log('Reach result:', JSON.stringify({ landedM, ok: false, far: true, tally: `${this.reachLog.filter((r) => r.ok).length}/${this.reachLog.length}` }))
+              await this.leave()
+              continue
+            }
             for (let i = 0; i < 3 && !ok; i++) ok = await this.walkToAnchor()
             const { w: sw, h: sh } = screenSize()
             const look = await lookAtScreen({ x: 0, y: 0, w: sw, h: sh, jpeg: true, maxSide: 1280, quality: 80 })
@@ -1147,7 +1153,9 @@ class FortniteBot {
       const box = shot ? islandBox(shot, !!this.islandSize) : null
       const target = box ? this.spotInIsland(box, this.navRoute.islandSpot) : null
       if (target) {
-        this.mapTarget = target
+        // Aim a little north of the start: there it's open grass, while short of it (south) are the
+        // compound's walls she can't walk through. Missing long is the miss that can be walked back
+        this.mapTarget = { x: target.x, y: Math.round(target.y - w * 0.006) }
         panned = true
       } else {
         this.log('Map nav: island not found, keeping the old target')
