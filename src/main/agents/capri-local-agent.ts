@@ -30,6 +30,7 @@ import { app } from 'electron'
 import { AgentEventPayload, CompanionEmotionState, IPC_CHANNELS } from '../ipc/channels'
 import { CAPRI_TOOLS, ToolExecutor } from './tools/tool-executor'
 import { asksHowToNotToRun, hasPlaceholderCommand, isExampleToolReply, stripToolCallJson } from './tools/content-tool-calls'
+import { isAboutTheFrame } from './scan-intent'
 import { ollamaService } from '../services/ollama-service'
 import { windowManager } from '../windows/window-manager'
 import { roamingManager } from '../roaming/roaming-manager'
@@ -860,10 +861,14 @@ export class CapriLocalAgent extends EventEmitter {
 
     // Optical Scan on demand (If scanner is open OR if prompt explicitly requests a scan)
     const isScannerActive = scannerService.getStatus().isOpen
+    // "What's your opinion about ethical hacking?" is a question for her, not for the frame: asking
+    // what she thinks only means a scan when it points at what's in it ("do you like this?")
     const isExplicitScanPrompt =
-      /(?:escane[aá]|escanear|\bscan\b|analiz[aá]|analizar|qu[eé]\s+(?:ves|hay|es\s+esto)|mir[aá]\s+esto|mira\s+esto|mria\s+esto|fijate|look\s+at\s+this|what\s+do\s+you\s+see|te\s+gusta|do\s+you\s+like|opini[oó]n|qu[eé]\s+te\s+parece)/i.test(norm)
+      /(?:escane[aá]|escanear|\bscan\b|analiz[aá]|analizar|qu[eé]\s+(?:ves|hay|es\s+esto)|mir[aá]\s+esto|mira\s+esto|mria\s+esto|fijate|look\s+at\s+this|what\s+do\s+you\s+see)/i.test(norm) ||
+      (/(?:te\s+gusta|do\s+you\s+like|opini[oó]n|qu[eé]\s+te\s+parece|what\s+do\s+you\s+think)/i.test(norm) && isAboutTheFrame(norm))
 
     const isDirectScanCommand = /(?:escane[aá]|escanear|\bscan\b|analiz[aá]|analizar)/i.test(norm)
+    let scanGaveNothing = false
 
     if ((isScannerActive && isExplicitScanPrompt) || isDirectScanCommand) {
       if (!isScannerActive) {
@@ -871,6 +876,10 @@ export class CapriLocalAgent extends EventEmitter {
         await new Promise((r) => setTimeout(r, 250))
       }
       const scanResult = await scannerService.scan(trimmed)
+      if (this.isCancelled) {
+        this.finishSession()
+        return
+      }
       if (scanResult.response) {
         // Record scan into conversation history for natural conversational continuity
         const tagsStr = (scanResult.tags || []).join(', ')
@@ -889,9 +898,13 @@ export class CapriLocalAgent extends EventEmitter {
           timestamp: Date.now()
         })
         this.emitAssistant(scanResult.response)
+        this.finishSession()
+        return
       }
-      this.finishSession()
-      return
+      // No look this time (in watch mode she's already looking at the screen, or the capture
+      // failed): the question still gets an answer from the model instead of silence
+      scanGaveNothing = true
+      console.log(`[Capri Agent] The scan gave nothing (${scanResult.error || 'no answer'}), the model answers instead`)
     }
 
     // Activate / Open Scanner (Enthusiastic netrunner response)
@@ -902,7 +915,7 @@ export class CapriLocalAgent extends EventEmitter {
       /(?:mir[aá]\s+esto|mira\s+esto|mria\s+esto|te\s+quiero\s+mostrar|quiero\s+mostrarte|fijate\s+en\s+esto|look\s+at\s+this|see\s+this).*(?:scanner|esc[aá]ner|marco)?/i.test(norm) ||
       /^(?:mir[aá]\s+esto|mira\s+esto|mria\s+esto|look\s+at\s+this|te\s+quiero\s+mostrar\s+algo|mir[aá]|mira)$/i.test(norm)
 
-    if (isScannerOpenReq) {
+    if (isScannerOpenReq && !scanGaveNothing) {
       scannerService.open()
       const enthusiasticOpenPhrase = isSpanish
         ? "¡A ver, a ver! ¡Abrí el marco que quiero ver qué tenés ahí, {name}! Acomodalo sobre lo que me querés mostrar y decime 'escaneá' o 'mirá esto' que le tiro un escaneo ya mismo."

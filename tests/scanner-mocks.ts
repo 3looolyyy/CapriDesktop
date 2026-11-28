@@ -15,6 +15,7 @@ export const cloudVisionModel=()=> 'test-vision'
 export const describeCloudImage=async(_image:string,_prompt:string,signal?:AbortSignal)=>{state.signal=signal;state.scans++;if(state.failure)throw new Error('Rate limited');if(state.defer)return new Promise<string>(resolve=>{state.resolve=resolve});return 'Those ricochets look preem, choom.'}
 export const llmFetch=async()=>{throw new Error('Local model must not start')}
 export const llmBody=JSON.stringify
+export const getUserName=()=>'Tester'
 export const localAIEnabled=()=>false
 export const localVisionModels=async()=>[]
 export const describeLocalImage=async()=>{throw new Error('Local model must not start')}

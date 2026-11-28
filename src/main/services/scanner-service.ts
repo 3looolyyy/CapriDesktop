@@ -4,7 +4,8 @@ import { localVisionModels, describeLocalImage, ollamaErrorText, VISION_NUM_CTX 
 import { scannerVisionMode, captureCrop } from '../../shared/platform-policy'
 import { llmFetch, isCloudMode, isAiAppMode, getLlmSettings, warmQuickAnswers, cloudVisionModel, describeCloudImage } from './llm-gateway'
 import { LANGUAGE_NAMES } from './game/game-commentary'
-import { llmBody } from './user-profile'
+import { llmBody, getUserName } from './user-profile'
+import { stripSpeakerLabel } from './reaction-text'
 import { isMac } from './platform'
 import { desktopCapturer, screen, nativeImage, systemPreferences, powerMonitor } from 'electron'
 import fs from 'fs'
@@ -1452,6 +1453,9 @@ Analyze the drawing, logo, emblem, symbol, or illustration inside this frame car
   private shouldLookNow(now: number): boolean {
     if (now < this.staleBefore) return false
     if (now - this.lastReactionTime < 3000) return false
+    // She's answering the user: a look now runs the vision model on the same GPU as her answer
+    // (a 75 s look and a 41 s answer, both late) and its line would talk over the reply
+    if (agentManager.getStatus().isRunning) return false
     if (!this.isVoiceBusy()) return now - this.voiceIdleSince >= 400
     const voiceLeftMs = this.avgVoiceBusyMs - (now - this.voiceBusySince)
     return voiceLeftMs <= this.avgLookMs
@@ -1642,6 +1646,10 @@ Be specific and direct.`
       if (!this.isWatchingScreen) return
       if (this.isVoiceBusy()) {
         console.log('[ScannerService] Still talking, dropping the next reaction:', reactionResult.reaction)
+        return
+      }
+      if (agentManager.getStatus().isRunning) {
+        console.log('[ScannerService] She is answering you, dropping the screen reaction:', reactionResult.reaction)
         return
       }
       if (Date.now() - heldSince > 150) timing.push(`waited for her voice ${Date.now() - heldSince}ms`)
@@ -1966,8 +1974,8 @@ REACTION RULES:
     // Strip markdown code fences
     clean = clean.replace(/```(?:json)?|```/g, '').trim()
 
-    // A script-style speaker label ("Capri: "...""), which the voice would read out loud
-    clean = clean.replace(/^[\s*"'“”]*(?:capri(?:corn(?:io)?)?|reaction|reacci[oó]n|response|respuesta|say|digo)\s*\**\s*[:：]\s*/i, '').trim()
+    // A script-style speaker label ("Capri: "..."", or the user's name), which the voice would read out loud
+    clean = stripSpeakerLabel(clean, [getUserName()])
 
     // Strip any lingering JSON keys or braces/brackets/quotes
     clean = clean
