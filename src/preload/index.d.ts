@@ -12,6 +12,7 @@ import type { BenchmarkRequest, BenchmarkResult } from '../shared/benchmark'
 import type { QwenTtsConfig } from '../shared/qwen-tts'
 import type { GpuBudget, QwenTtsSize, TtsProviderId } from '../shared/gpu-budget'
 import type { BugReportResult, LogLine } from '../shared/logs'
+import type { BackupResult } from '../shared/backup'
 import type { HotkeyAction, HotkeyProblem, Hotkeys } from '../shared/hotkeys'
 import {
   CompanionEmotionState,
@@ -273,6 +274,11 @@ export interface IElectronAPI {
     get: () => Promise<LogLine[]>
     copyBugReport: () => Promise<BugReportResult>
     watch: (callback: (lines: LogLine[]) => void) => () => void
+  }
+  data: {
+    exportBackup: (lang: string) => Promise<BackupResult>
+    importBackup: (lang: string) => Promise<BackupResult>
+    showFile: (file: string) => Promise<void>
   }
   media: {
     control: (action: 'play' | 'pause' | 'play_pause' | 'next' | 'prev') => Promise<{ success: boolean; output: string }>

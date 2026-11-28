@@ -26,6 +26,7 @@ import { isElevated, relaunchElevated } from './services/admin-mode'
 import { warmBrainApp } from './services/llm-gateway'
 import { closeAiAppSessions } from './services/ai-apps'
 import { closeScreenWorker } from './services/screen-worker'
+import { applyPendingImport, registerBackupHandlers } from './services/data-backup'
 // Last, so the modules above load in the order they always did
 import { captureWindowLogs, registerBugReportHandlers } from './services/bug-report'
 
@@ -68,6 +69,9 @@ const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 } else {
+  // A backup imported in the last session goes in now, before any service reads its files
+  applyPendingImport()
+
   app.on('second-instance', () => {
     const compWin = windowManager.getCompanionWindow()
     if (compWin && !compWin.isDestroyed()) {
@@ -118,6 +122,7 @@ if (!gotTheLock) {
     // Register all IPC handlers
     registerIpcHandlers()
     registerBugReportHandlers()
+    registerBackupHandlers()
 
     // An AI app as her brain opens now and stays open (starting it per question took 20-35s)
     warmBrainApp()

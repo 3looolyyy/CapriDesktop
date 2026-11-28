@@ -599,5 +599,22 @@ export const zh: Messages = {
   vs_qwenKeep: '保留此声音',
   vs_qwenKept: '声音已保存为克隆参考。点击保存即可使用。',
   vs_qwenDesignNeeds: '声音设计需要 1.7B 模型（约 4.5 GB）。',
-  vs_qwenFailed: 'Qwen3-TTS 失败：{error}'
+  vs_qwenFailed: 'Qwen3-TTS 失败：{error}',
+  backup_tab: "备份",
+  backup_title: "备份与迁移",
+  backup_intro: "把让 Capri 成为你的 Capri 的一切存进一个文件：她对你的记忆、你的名字、她的设置、宏、游戏笔记、你自己的系统提示词、她的声音设置和她学会的画。在另一台电脑或系统上、或重装之后导入，她就从上次的地方继续。",
+  backup_noKeys: "API 密钥不会存进文件（它们绑定在这台电脑上）：导入后请重新输入。模型、Python 和其他下载内容也不包括，初始设置会安装它们。",
+  backup_export: "导出她的数据",
+  backup_exportHelp: "把 .capri 文件保存到你选择的位置。",
+  backup_import: "导入备份",
+  backup_importHelp: "用备份里的数据替换她当前的数据并重启。现在的数据会先保存到她数据目录的 backups 文件夹。",
+  backup_working: "处理中...",
+  backup_restarting: "导入中：Capri 正在重启...",
+  backup_saved: "已将 {n} 个文件保存到 {path}",
+  backup_show: "显示文件",
+  backup_errNotBackup: "这个文件不是 Capri 的备份。",
+  backup_errNewer: "这个备份来自更新版本的 Capri：请先更新她。",
+  backup_errBad: "备份已损坏，没有做任何更改。",
+  backup_errTooBig: "这个文件太大了，不可能是 Capri 的备份。",
+  backup_errOther: "没能完成：{error}"
 }

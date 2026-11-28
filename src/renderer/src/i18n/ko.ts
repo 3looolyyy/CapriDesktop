@@ -599,5 +599,22 @@ export const ko: Messages = {
   vs_qwenKeep: '이 음성 보관',
   vs_qwenKept: '복제 참조로 저장했습니다. 저장을 눌러 사용하세요.',
   vs_qwenDesignNeeds: '음성 디자인에는 1.7B 모델(약 4.5 GB)이 필요합니다.',
-  vs_qwenFailed: 'Qwen3-TTS 실패: {error}'
+  vs_qwenFailed: 'Qwen3-TTS 실패: {error}',
+  backup_tab: "백업",
+  backup_title: "백업 및 이전",
+  backup_intro: "Capri를 너만의 Capri로 만드는 모든 것을 파일 하나에 저장해. 너에 대한 기억, 이름, 설정, 매크로, 게임 메모, 직접 만든 시스템 프롬프트, 목소리 설정, 배운 그림까지. 다른 PC나 운영체제, 재설치 후에 가져오면 하던 데서 이어가.",
+  backup_noKeys: "API 키는 파일에 들어가지 않아(이 컴퓨터에 묶여 있어). 가져온 뒤 다시 입력해 줘. 모델, Python 등 다운로드도 포함되지 않아. 초기 설정이 설치해.",
+  backup_export: "데이터 내보내기",
+  backup_exportHelp: "원하는 곳에 .capri 파일을 저장해.",
+  backup_import: "백업 가져오기",
+  backup_importHelp: "지금 데이터를 백업 내용으로 바꾸고 다시 시작해. 지금 있는 건 먼저 데이터의 backups 폴더에 저장돼.",
+  backup_working: "작업 중...",
+  backup_restarting: "가져오는 중: Capri가 다시 시작하고 있어...",
+  backup_saved: "파일 {n}개를 {path}에 저장했어",
+  backup_show: "파일 보기",
+  backup_errNotBackup: "그 파일은 Capri 백업이 아니야.",
+  backup_errNewer: "그 백업은 더 새로운 Capri에서 만들어졌어. 먼저 업데이트해 줘.",
+  backup_errBad: "백업이 손상됐어. 아무것도 바꾸지 않았어.",
+  backup_errTooBig: "Capri 백업이라기엔 너무 큰 파일이야.",
+  backup_errOther: "실패했어: {error}"
 }

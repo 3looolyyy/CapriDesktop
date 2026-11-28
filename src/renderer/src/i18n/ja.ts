@@ -599,5 +599,22 @@ export const ja: Messages = {
   vs_qwenKeep: 'この声を保存',
   vs_qwenKept: '声をクローン用の参照として保存しました。保存を押すと使えます。',
   vs_qwenDesignNeeds: '声のデザインには1.7Bモデル（約4.5 GB）が必要です。',
-  vs_qwenFailed: 'Qwen3-TTSが失敗しました：{error}'
+  vs_qwenFailed: 'Qwen3-TTSが失敗しました：{error}',
+  backup_tab: "バックアップ",
+  backup_title: "バックアップと引っ越し",
+  backup_intro: "Capriをあなただけの存在にしているものを1つのファイルに保存します。あなたについての記憶、名前、設定、マクロ、ゲームのメモ、自分のシステムプロンプト、声の設定、覚えた絵。別のPCやOS、再インストール後に読み込めば、続きから始められます。",
+  backup_noKeys: "APIキーはファイルに入りません（このPCに紐づいています）。読み込んだ後にもう一度入力してください。モデルやPythonなどのダウンロードも含まれません。初期設定でインストールされます。",
+  backup_export: "データを書き出す",
+  backup_exportHelp: "好きな場所に.capriファイルを保存します。",
+  backup_import: "バックアップを読み込む",
+  backup_importHelp: "今のデータをバックアップの内容に置き換えて再起動します。今あるものは先にデータのbackupsフォルダに保存されます。",
+  backup_working: "処理中...",
+  backup_restarting: "読み込み中：Capriを再起動しています...",
+  backup_saved: "{n}個のファイルを{path}に保存しました",
+  backup_show: "ファイルを表示",
+  backup_errNotBackup: "そのファイルはCapriのバックアップではありません。",
+  backup_errNewer: "そのバックアップは新しいCapriのものです。先にアップデートしてください。",
+  backup_errBad: "バックアップが壊れています。何も変更していません。",
+  backup_errTooBig: "Capriのバックアップにしては大きすぎるファイルです。",
+  backup_errOther: "できませんでした：{error}"
 }

@@ -78,7 +78,8 @@ const QUESTIONS = {
   'watch-screen': ['how do I make you watch my screen?', '¿cómo hago para que mires mi pantalla?', 'como faço você olhar minha tela?', 'comment faire pour que tu regardes mon écran ?', 'wie kann ich dich meinen bildschirm ansehen lassen?', 'come faccio a farti guardare il mio schermo?', 'как сделать чтобы ты смотрела мой экран?', 'どうやって画面を見てもらうの？', '어떻게 내 화면을 보게 해?', '怎么让你看我的屏幕？'],
   'music': ['how do I play music?', '¿cómo pongo música?'],
   'bug-report': ['how do I report a bug?', '¿cómo hago un reporte de bug?'],
-  'away': ['how do I hide you?', '¿cómo te escondo?']
+  'away': ['how do I hide you?', '¿cómo te escondo?'],
+  backup: ['how do I export your data?', 'how can I move you to another PC?', '¿cómo exporto tus datos?', '¿cómo hago una copia de seguridad de vos?', 'how do I import your data after reinstalling?', 'comment exporter tes données ?', 'wie kann ich deine daten exportieren?']
 }
 
 test('help questions find the right capability in every language', () => {
@@ -113,7 +114,7 @@ test('commands and ordinary questions are not taken for help', () => {
     'how do I update node?', 'how do I check the python version?', 'how do I build an app?', 'how do I hide a div?', 'how do I copy to the clipboard?', 'how do I install microsoft office?',
     '这首歌怎么样？', 'как сделать больше денег', 'how do I write an excel macro?', 'how do I upload a video to youtube?', 'how do I draw a circle in css?', 'how do I change the language in python?',
     'how do I read the logs in docker?', '¿cómo actualizo windows?', 'how do I scan a document?', 'how do I make music in fl studio?', 'how do I rank up in valorant?', 'how do I search a list in python?',
-    'how do I take a screenshot of my screen?', '¿cómo hago una app en react?', 'comment installer une appli ?', 'wie aktualisiere ich windows?', '怎么办？'
+    'how do I take a screenshot of my screen?', 'how do I export a video in premiere?', 'how do I import a csv in python?', 'how do I back up my phone?', '¿cómo exporto un video en premiere?', '¿cómo hago una app en react?', 'comment installer une appli ?', 'wie aktualisiere ich windows?', '怎么办？'
   ]) {
     assert.equal(help.parseHelpRequest(q), null, `"${q}" was taken for a help question`)
   }

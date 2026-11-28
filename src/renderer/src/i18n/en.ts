@@ -597,7 +597,24 @@ export const en = {
   vs_qwenKeep: 'Keep this voice',
   vs_qwenKept: 'Voice saved as a clone reference. Press Save to use it.',
   vs_qwenDesignNeeds: 'Voice design needs the 1.7B model (about 4.5 GB).',
-  vs_qwenFailed: 'Qwen3-TTS failed: {error}'
+  vs_qwenFailed: 'Qwen3-TTS failed: {error}',
+  backup_tab: "Backup",
+  backup_title: "Backup and move",
+  backup_intro: "Save everything that makes Capri yours in one file: what she remembers about you, your name, her settings, macros, game notes, your own system prompt, her voice settings and the drawings she learned. Import it on another PC or system, or after reinstalling, and she picks up where she left off.",
+  backup_noKeys: "API keys aren't saved in the file (they're locked to this computer): enter them again after importing. Models, Python and other downloads aren't included either; the setup installs them.",
+  backup_export: "Export her data",
+  backup_exportHelp: "Saves a .capri file wherever you choose.",
+  backup_import: "Import a backup",
+  backup_importHelp: "Replaces her current data with the backup's and restarts her. What's here now is saved first in the backups folder of her data.",
+  backup_working: "Working...",
+  backup_restarting: "Importing: Capri is restarting...",
+  backup_saved: "Saved {n} files to {path}",
+  backup_show: "Show file",
+  backup_errNotBackup: "That file isn't a Capri backup.",
+  backup_errNewer: "That backup comes from a newer Capri: update her first.",
+  backup_errBad: "The backup is damaged, nothing was changed.",
+  backup_errTooBig: "That file is far too big to be a Capri backup.",
+  backup_errOther: "Couldn't do it: {error}"
 }
 
 export type Messages = typeof en

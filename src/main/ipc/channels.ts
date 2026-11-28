@@ -187,6 +187,10 @@ export const IPC_CHANNELS = {
   /** Main -> renderer: new log lines for the Logs panel, in batches */
   LOGS_LINES: 'logs:lines',
   BUG_REPORT_COPY: 'logs:copyBugReport',
+  /** Her data in one file, to keep or to move to another PC */
+  DATA_EXPORT: 'data:export',
+  DATA_IMPORT: 'data:import',
+  DATA_SHOW_FILE: 'data:showFile',
   VOICE_TOGGLE_RECORDING: 'voice:toggle-recording',
   /** Renderer -> main: push-to-talk recording started/stopped (enables the global Esc to cancel) */
   VOICE_RECORDING_STATE: 'voice:recording-state',

@@ -599,5 +599,22 @@ export const it: Messages = {
   vs_qwenKeep: 'Tieni questa voce',
   vs_qwenKept: 'Voce salvata come riferimento di clonazione. Premi Salva per usarla.',
   vs_qwenDesignNeeds: 'Creare una voce richiede il modello 1.7B (circa 4.5 GB).',
-  vs_qwenFailed: 'Qwen3-TTS non è riuscito: {error}'
+  vs_qwenFailed: 'Qwen3-TTS non è riuscito: {error}',
+  backup_tab: "Backup",
+  backup_title: "Backup e trasloco",
+  backup_intro: "Salva in un file tutto ciò che rende Capri tua: quello che ricorda di te, il tuo nome, le sue impostazioni, macro, note dei giochi, il tuo prompt di sistema, la sua voce e i disegni che ha imparato. Importalo su un altro PC o sistema, o dopo una reinstallazione, e lei riprende da dove era rimasta.",
+  backup_noKeys: "Le chiavi API non vanno nel file (sono legate a questo computer): reinseriscile dopo l'importazione. Nemmeno modelli, Python e altri download; li installa la configurazione iniziale.",
+  backup_export: "Esporta i suoi dati",
+  backup_exportHelp: "Salva un file .capri dove vuoi.",
+  backup_import: "Importa un backup",
+  backup_importHelp: "Sostituisce i suoi dati attuali con quelli del backup e la riavvia. Quello che c'è ora viene salvato prima nella cartella backups dei suoi dati.",
+  backup_working: "In corso...",
+  backup_restarting: "Importazione: Capri si sta riavviando...",
+  backup_saved: "Salvati {n} file in {path}",
+  backup_show: "Mostra file",
+  backup_errNotBackup: "Quel file non è un backup di Capri.",
+  backup_errNewer: "Quel backup viene da una Capri più recente: aggiornala prima.",
+  backup_errBad: "Il backup è danneggiato, non è cambiato nulla.",
+  backup_errTooBig: "Quel file è troppo grande per essere un backup di Capri.",
+  backup_errOther: "Non è stato possibile: {error}"
 }

@@ -14,6 +14,7 @@ import type { BenchmarkRequest, BenchmarkResult } from '../shared/benchmark'
 import type { QwenTtsConfig } from '../shared/qwen-tts'
 import type { GpuBudget, QwenTtsSize, TtsProviderId } from '../shared/gpu-budget'
 import type { BugReportResult, LogLine } from '../shared/logs'
+import type { BackupResult } from '../shared/backup'
 import {
   IPC_CHANNELS,
   CompanionEmotionState,
@@ -536,6 +537,13 @@ const api = {
         void ipcRenderer.invoke(IPC_CHANNELS.LOGS_UNSUBSCRIBE)
       }
     }
+  },
+
+  // Her data in one file: export it, import it (she restarts), show the saved file
+  data: {
+    exportBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT, lang),
+    importBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT, lang),
+    showFile: (file: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.DATA_SHOW_FILE, file)
   },
 
   // Media Controls (Spotify)

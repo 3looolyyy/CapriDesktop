@@ -576,6 +576,30 @@ export const CAPABILITIES: Capability[] = [
     }
   },
   {
+    id: 'backup',
+    category: 'app',
+    say: {},
+    keywords: [
+      'export your data', 'import your data', 'export your memory', 'export my data', 'import my data', 'move you to another pc', 'move you to a new pc', 'take you to another pc', 'when i change my os', 'reinstall you',
+      'exportar tus datos', 'importar tus datos', 'exportar tu memoria', 'exportar mis datos', 'importar mis datos', 'copia de seguridad', 'pasarte a otra pc', 'llevarte a otra pc', 'reinstalarte',
+      'exportar seus dados', 'importar seus dados', 'exporter tes donnees', 'importer tes donnees', 'deine daten exportieren', 'deine daten importieren', 'esportare i tuoi dati', 'importare i tuoi dati',
+      'экспортировать твои данные', 'перенести тебя', 'データを書き出', 'バックアップ', '데이터 내보내', '백업', '导出你的数据', '备份'
+    ],
+    generic: ['backup', 'back up', 'export', 'import', 'respaldo', 'respaldar', 'exportar', 'importar', 'sauvegarde', 'exporter', 'importer', 'sicherung', 'exportieren', 'importieren', 'esportare', 'importare', 'резервн', 'экспорт', 'импорт', '書き出', '読み込', '내보내', '가져오', '导出', '导入'],
+    text: {
+      en: ['Back me up or move me', 'Settings > Backup saves everything that makes me yours in one .capri file: my memories of you, your name, my settings, macros, voice and drawings. Import it on another PC or system, or after reinstalling, and I pick up where we left off. API keys stay out of the file, so enter them again after.'],
+      es: ['Respaldarme o mudarme', 'Configuración > Respaldo guarda todo lo que me hace tuya en un archivo .capri: lo que recuerdo de vos, tu nombre, mis ajustes, macros, voz y dibujos. Importalo en otra PC o sistema, o después de reinstalar, y sigo donde quedamos. Las keys de API no van en el archivo: volvé a ponerlas después.'],
+      pt: ['Me fazer backup ou me mudar', 'Configurações > Backup salva tudo o que me faz ser sua num arquivo .capri: o que lembro de você, seu nome, meus ajustes, macros, voz e desenhos. Importe em outro PC ou sistema, ou depois de reinstalar, e eu continuo de onde paramos. As chaves de API ficam fora do arquivo: coloque-as de novo depois.'],
+      fr: ['Me sauvegarder ou me déménager', 'Paramètres > Sauvegarde enregistre tout ce qui fait de moi la tienne dans un fichier .capri : mes souvenirs de toi, ton nom, mes réglages, macros, voix et dessins. Importe-le sur un autre PC ou système, ou après une réinstallation, et je reprends là où on en était. Les clés d\'API restent hors du fichier : saisis-les à nouveau après.'],
+      de: ['Mich sichern oder umziehen', 'Einstellungen > Sicherung speichert alles, was mich zu deiner macht, in einer .capri-Datei: meine Erinnerungen an dich, deinen Namen, meine Einstellungen, Makros, Stimme und Zeichnungen. Importiere sie auf einem anderen PC oder System oder nach einer Neuinstallation, und ich mache weiter, wo wir waren. API-Schlüssel bleiben draußen: gib sie danach neu ein.'],
+      it: ['Fare il mio backup o traslocarmi', 'Impostazioni > Backup salva tutto ciò che mi rende tua in un file .capri: i miei ricordi di te, il tuo nome, le mie impostazioni, macro, voce e disegni. Importalo su un altro PC o sistema, o dopo una reinstallazione, e riprendo da dove eravamo. Le chiavi API restano fuori dal file: reinseriscile dopo.'],
+      ru: ['Сохранить меня или перенести', 'Настройки > Резервная копия сохраняет всё, что делает меня твоей, в файл .capri: мои воспоминания о тебе, твоё имя, мои настройки, макросы, голос и рисунки. Импортируй его на другом ПК или системе или после переустановки, и я продолжу с того же места. Ключи API в файл не попадают: введи их потом снова.'],
+      ja: ['バックアップと引っ越し', '設定 > バックアップで、私をあなたのCapriにしているものを全部1つの.capriファイルに保存できるよ。あなたの記憶、名前、設定、マクロ、声、絵。別のPCやOS、再インストール後に読み込めば続きからだよ。APIキーはファイルに入らないから、後でもう一度入れてね。'],
+      ko: ['백업하거나 옮기기', '설정 > 백업에서 나를 너만의 Capri로 만드는 모든 걸 .capri 파일 하나에 저장해. 너에 대한 기억, 이름, 설정, 매크로, 목소리, 그림까지. 다른 PC나 운영체제, 재설치 후에 가져오면 하던 데서 이어가. API 키는 파일에 안 들어가니까 나중에 다시 넣어줘.'],
+      zh: ['备份或搬家', '设置 > 备份会把让我成为你的 Capri 的一切存进一个 .capri 文件：我对你的记忆、你的名字、我的设置、宏、声音和画。在另一台电脑或系统上、或重装之后导入，我就从上次的地方继续。API 密钥不会放进文件，之后请重新输入。']
+    }
+  },
+  {
     id: 'bug-report',
     category: 'app',
     say: {},

@@ -599,5 +599,22 @@ export const de: Messages = {
   vs_qwenKeep: 'Stimme behalten',
   vs_qwenKept: 'Stimme als Klon-Referenz gespeichert. Auf Speichern klicken, um sie zu nutzen.',
   vs_qwenDesignNeeds: 'Stimmdesign braucht das 1.7B-Modell (ca. 4.5 GB).',
-  vs_qwenFailed: 'Qwen3-TTS fehlgeschlagen: {error}'
+  vs_qwenFailed: 'Qwen3-TTS fehlgeschlagen: {error}',
+  backup_tab: "Sicherung",
+  backup_title: "Sicherung und Umzug",
+  backup_intro: "Speichere alles, was Capri zu deiner macht, in einer Datei: was sie über dich weiß, deinen Namen, ihre Einstellungen, Makros, Spielnotizen, deinen eigenen Systemprompt, ihre Stimme und die Zeichnungen, die sie gelernt hat. Importiere sie auf einem anderen PC oder System oder nach einer Neuinstallation, und sie macht dort weiter.",
+  backup_noKeys: "API-Schlüssel kommen nicht in die Datei (sie sind an diesen Computer gebunden): Gib sie nach dem Import neu ein. Modelle, Python und andere Downloads auch nicht; die Einrichtung installiert sie.",
+  backup_export: "Ihre Daten exportieren",
+  backup_exportHelp: "Speichert eine .capri-Datei, wo du willst.",
+  backup_import: "Sicherung importieren",
+  backup_importHelp: "Ersetzt ihre aktuellen Daten durch die der Sicherung und startet sie neu. Was jetzt da ist, wird vorher im Ordner backups ihrer Daten gespeichert.",
+  backup_working: "Läuft...",
+  backup_restarting: "Import: Capri startet neu...",
+  backup_saved: "{n} Dateien in {path} gespeichert",
+  backup_show: "Datei zeigen",
+  backup_errNotBackup: "Diese Datei ist keine Capri-Sicherung.",
+  backup_errNewer: "Diese Sicherung stammt von einer neueren Capri: aktualisiere sie zuerst.",
+  backup_errBad: "Die Sicherung ist beschädigt, nichts wurde geändert.",
+  backup_errTooBig: "Diese Datei ist viel zu groß für eine Capri-Sicherung.",
+  backup_errOther: "Ging nicht: {error}"
 }
