@@ -19,6 +19,7 @@
     "test:game-reactions": "node --test scripts/test-game-reactions.mjs scripts/test-game-capture.mjs scripts/test-valorant-integration.mjs",
     "test:capabilities": "node --test scripts/test-capabilities.mjs",
     "test:tool-calls": "node --test scripts/test-content-tool-calls.mjs",
+    "test:heard-and-said": "node --test scripts/test-heard-and-said.mjs",
     "test:gpu-budget": "node --test scripts/test-gpu-budget.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
