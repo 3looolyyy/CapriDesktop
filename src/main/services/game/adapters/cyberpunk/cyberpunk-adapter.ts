@@ -89,10 +89,10 @@ export class CyberpunkAdapter extends EventEmitter implements GameAdapter {
       return true
     }
 
-    if (isLinux) {
-      const names = await listProcessNames()
-      return names ? names.has('cyberpunk2077.exe') : this.running
-    }
+    // The shared process list (on Windows from the open system worker, no tasklist every 7 s)
+    const names = await listProcessNames()
+    if (names) return names.has('cyberpunk2077.exe')
+    if (isLinux) return this.running
 
     return new Promise((resolve) => {
       exec('tasklist /fi "imagename eq Cyberpunk2077.exe" /fo csv /nh', { timeout: 5000 }, (err, stdout) => {

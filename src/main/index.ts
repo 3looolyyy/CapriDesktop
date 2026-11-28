@@ -26,6 +26,7 @@ import { isElevated, relaunchElevated } from './services/admin-mode'
 import { warmBrainApp } from './services/llm-gateway'
 import { closeAiAppSessions } from './services/ai-apps'
 import { closeScreenWorker } from './services/screen-worker'
+import { closeSystemWorker } from './services/system-worker'
 import { applyPendingImport, registerBackupHandlers } from './services/data-backup'
 // Last, so the modules above load in the order they always did
 import { captureWindowLogs, registerBugReportHandlers } from './services/bug-report'
@@ -159,10 +160,8 @@ if (!gotTheLock) {
     proactiveDialogueService.start()
     gamePresenceService.start()
     if (!isMac) gameEventBus.start()
-    // Pre-warm local GPU Whisper STT worker for instant voice responses
-    try {
-      voiceService.ensureWorker()
-    } catch {}
+    // Whisper is not loaded here: it loads when the mic is about to be used (voiceService.warmStt)
+    // and closes after 10 minutes unused, instead of holding 1.5 GB of RAM and 0.8 GB of VRAM always
     try {
       voiceService.warmQwen()
     } catch {}
@@ -201,6 +200,7 @@ if (!gotTheLock) {
     ollamaService.stop()
     closeAiAppSessions()
     closeScreenWorker()
+    closeSystemWorker()
     // The voice workers (Whisper and Qwen3-TTS) would keep their models, and the GPU memory, after the app closes
     voiceService.stopServer()
   })

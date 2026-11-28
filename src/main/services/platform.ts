@@ -8,6 +8,7 @@
 import { execFileSync } from 'child_process'
 import { macHelper, macWindows, quitMacApp } from './mac-desktop'
 import { exec, execFile, spawn } from './hidden-process'
+import { mediaWindowRows, runningProgramNames } from './system-worker'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -120,6 +121,9 @@ export async function listProcessNames(): Promise<Set<string> | null> {
     return new Set(procs.map(p => `${p.name.toLowerCase()}.exe`))
   }
   if (isWindows) {
+    // The open worker answers in a few ms; a tasklist costs about 370 ms of CPU each time
+    const fromWorker = await runningProgramNames()
+    if (fromWorker) return fromWorker
     return new Promise((resolve) => {
       exec('tasklist /fo csv /nh', { timeout: 3000 }, (_err, stdout) => {
         if (!stdout) return resolve(null)
@@ -429,6 +433,9 @@ export async function linuxMediaWindows(): Promise<{ proc: string; title: string
 export async function mediaWindowTitles(): Promise<{ proc: string; title: string }[] | null> {
   if (isMac) return (await macWindows().catch(() => [])).map(w => ({proc: `${w.process.toLowerCase()}.exe`, title: w.title}))
   if (!isWindows) return linuxMediaWindows()
+  // Seven `tasklist /v` every 10 seconds before the worker
+  const fromWorker = await mediaWindowRows()
+  if (fromWorker) return fromWorker
   const cmd =
     'tasklist /v /fo csv /fi "IMAGENAME eq opera.exe" & tasklist /v /fo csv /fi "IMAGENAME eq opera_gx.exe" & tasklist /v /fo csv /fi "IMAGENAME eq chrome.exe" & tasklist /v /fo csv /fi "IMAGENAME eq msedge.exe" & tasklist /v /fo csv /fi "IMAGENAME eq brave.exe" & tasklist /v /fo csv /fi "IMAGENAME eq firefox.exe" & tasklist /v /fo csv /fi "IMAGENAME eq spotify.exe"'
   return new Promise((resolve) => {

@@ -341,6 +341,8 @@ test('closing a generic game preserves Gaming Mode while Valorant remains open',
   const { GamePresenceService } = load('services/game-presence-service.ts', {
     './platform': { isWindows: true, isLinux: false },
     './hidden-process': { exec: (_command, _options, callback) => callback(null, JSON.stringify(foreground)) },
+    // The open system worker isn't there in a test: the one-shot script answers, as before
+    './system-worker': { foregroundWindow: async () => null },
     './app-paths': { scriptPath: name => name },
     './game/game-commentary': commentary,
     './game/adapters/valorant/valorant-adapter': { valorantAdapter: { isRunning: () => valorantActive } },

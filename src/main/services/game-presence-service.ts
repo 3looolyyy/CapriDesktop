@@ -26,6 +26,7 @@ import {
   generateGameComment,
   researchGame
 } from './game/game-commentary'
+import { foregroundWindow } from './system-worker'
 
 const POLL_MS = 30 * 1000
 const FIRST_COMMENT_MS = 75 * 1000
@@ -47,8 +48,11 @@ function isAlive(pid: number): boolean {
   }
 }
 
-export function foregroundApp(): Promise<ForegroundApp | null> {
+export async function foregroundApp(): Promise<ForegroundApp | null> {
   if (isLinux) return linuxForegroundWindow()
+  // The open system worker answers in a few ms; a PowerShell started for it cost about 330 ms of CPU
+  const fg = await foregroundWindow()
+  if (fg) return { title: fg.Title || '', process: fg.Process || '', path: fg.Path || '', pid: Number(fg.Pid) || 0, windowId: String(fg.WindowId || '') }
   return new Promise((resolve) => {
     exec(
       `powershell -NoProfile -ExecutionPolicy Bypass -File "${scriptPath('get_foreground_process.ps1')}"`,

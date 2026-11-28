@@ -2,6 +2,7 @@ import { EventEmitter } from 'events'
 import { execFile } from 'child_process'
 import { randomUUID } from 'crypto'
 import type { GameAdapter, GameEvent, GameEventType } from '../types'
+import { findRunning, runningProgramNames } from '../../system-worker'
 
 export interface GameProcess {
   pid: number
@@ -10,6 +11,12 @@ export interface GameProcess {
 
 export async function findGameProcess(exe: 'VALORANT-Win64-Shipping.exe'): Promise<GameProcess | null> {
   if (process.platform !== 'win32') return null
+  // Asked every 7 seconds: the shared process list says first whether the game is open at all.
+  // A PowerShell with a WMI query each time cost about 280 ms of CPU, game or no game
+  const running = await runningProgramNames()
+  if (running && !running.has(exe.toLowerCase())) return null
+  const found = await findRunning(exe.replace(/\.exe$/i, ''))
+  if (found !== undefined) return found
   return new Promise((resolve) => {
     execFile(
       'powershell.exe',
