@@ -12,7 +12,8 @@ const lib = {}
 runInNewContext(outputText, { exports: lib, URL })
 // Same-realm copies: objects made inside the vm context have their own prototypes
 const j = (v) => JSON.parse(JSON.stringify(v))
-const { isLocalOllamaChat, nativeChatUrl, LOCAL_CHAT_NUM_CTX } = lib
+const { isLocalOllamaChat, isLocalOllamaNative, nativeChatUrl, LOCAL_CHAT_NUM_CTX } = lib
+const withChatContext = (body) => j(lib.withChatContext(body))
 const toNativeChat = (req) => j(lib.toNativeChat(req))
 const fromNativeChat = (data) => j(lib.fromNativeChat(data))
 
@@ -80,4 +81,19 @@ test('the answer comes back as an OpenAI completion, tool calls included', () =>
   assert.deepEqual(JSON.parse(call.function.arguments), { appOrUrl: 'spotify' })
 
   assert.equal(fromNativeChat({ message: { content: 'cut' }, done_reason: 'length' }).choices[0].finish_reason, 'length')
+})
+
+test("her other calls to Ollama ask for the chat's context, so the model isn't reloaded between them", () => {
+  assert.equal(isLocalOllamaNative('http://127.0.0.1:11434/api/chat'), true)
+  assert.equal(isLocalOllamaNative('http://localhost:11434/api/generate'), true)
+  assert.equal(isLocalOllamaNative('http://127.0.0.1:11434/api/tags'), false)
+  assert.equal(isLocalOllamaNative('http://192.168.1.5:11434/api/chat'), false)
+  // The translator warm-up and the memory pass said nothing: they get the chat's size
+  assert.deepEqual(withChatContext({ model: 'capri', messages: [{ role: 'user', content: 'hi' }], options: { num_predict: 1 } }).options, { num_predict: 1, num_ctx: LOCAL_CHAT_NUM_CTX })
+  assert.deepEqual(withChatContext({ model: 'capri', prompt: '', keep_alive: '30m' }).options, { num_ctx: LOCAL_CHAT_NUM_CTX })
+  // A size chosen on purpose (the coding agent, vision) stays
+  assert.deepEqual(withChatContext({ model: 'x', options: { num_ctx: 16384 } }).options, { num_ctx: 16384 })
+  // Pictures keep their own: the vision calls set VISION_NUM_CTX
+  assert.equal(withChatContext({ model: 'gemma3', prompt: 'look', images: ['AAAA'] }).options, undefined)
+  assert.equal(withChatContext({ model: 'gemma3', messages: [{ role: 'user', content: 'look', images: ['AAAA'] }] }).options, undefined)
 })

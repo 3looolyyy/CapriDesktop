@@ -8,6 +8,7 @@ import type { ChildProcess } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import { LOCAL_CHAT_NUM_CTX } from './ollama-chat'
 
 export interface OllamaStatus {
   running: boolean
@@ -193,9 +194,12 @@ export class OllamaService {
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         ...(modelsDir ? { OLLAMA_MODELS: modelsDir } : {}),
-        OLLAMA_KEEP_ALIVE: isMac ? '2m' : '24h',
-        // Ollama's default of 4096 cuts her instructions, and she forgets who she is
-        OLLAMA_CONTEXT_LENGTH: process.env.OLLAMA_CONTEXT_LENGTH || (isMac ? '2048' : '8192')
+        // A model leaves the GPU half an hour after her last use of it. It stayed 24 hours: about 5 GB
+        // of VRAM taken from games while she sat idle. Coming back takes a few seconds, from RAM
+        OLLAMA_KEEP_ALIVE: process.env.OLLAMA_KEEP_ALIVE || (isMac ? '2m' : '30m'),
+        // Ollama's default cuts her instructions, and she forgets who she is. The same size her chat asks
+        // for, so a model loaded with the server's default isn't loaded again for her first reply
+        OLLAMA_CONTEXT_LENGTH: process.env.OLLAMA_CONTEXT_LENGTH || (isMac ? '2048' : String(LOCAL_CHAT_NUM_CTX))
       }
 
       // Never detached on Windows: that leaves it with no console at all, even with windowsHide, so

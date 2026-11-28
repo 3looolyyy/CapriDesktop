@@ -16,7 +16,7 @@ import { scriptPath } from './app-paths'
 import { aiAppStatus, closeAiAppSessions, isAiAppId, runAiApp, warmAiApp, type AiAppId } from './ai-apps'
 import { personalize } from './user-profile'
 import { DEFAULT_SYSTEM_PROMPT, getSystemPromptPersona } from './system-prompt-store'
-import { LOCAL_CHAT_NUM_CTX, fromNativeChat, isLocalOllamaChat, nativeChatUrl, toNativeChat } from './ollama-chat'
+import { LOCAL_CHAT_NUM_CTX, fromNativeChat, isLocalOllamaChat, isLocalOllamaNative, nativeChatUrl, toNativeChat, withChatContext } from './ollama-chat'
 
 /** 'app': an AI app installed on this PC (Antigravity, Claude Code, Codex): preset says which, model its model */
 export type LlmProvider = 'local' | 'cloud' | 'app'
@@ -458,7 +458,17 @@ async function ollamaAnswer(res: Response, stream: boolean, kind: 'chat' | 'gene
  * there (8 GB of shared memory), and a streaming request or another server is left as it was.
  */
 async function localChat(input: string, init?: RequestInit): Promise<Response> {
-  if (process.platform === 'darwin' || !isLocalOllamaChat(input) || typeof init?.body !== 'string') return fetch(input, init)
+  if (process.platform === 'darwin' || typeof init?.body !== 'string') return fetch(input, init)
+  // Her own calls to Ollama (translator, memory, game comments, warm-ups) ask for the chat's context
+  // too, or Ollama reloads the model every time one of them and her chat take turns
+  if (isLocalOllamaNative(input)) {
+    try {
+      return fetch(input, { ...init, body: JSON.stringify(withChatContext(JSON.parse(init.body))) })
+    } catch {
+      return fetch(input, init)
+    }
+  }
+  if (!isLocalOllamaChat(input)) return fetch(input, init)
   let req: Body
   try {
     req = JSON.parse(init.body)

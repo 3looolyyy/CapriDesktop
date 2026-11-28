@@ -28,6 +28,30 @@ export function isLocalOllamaChat(url: string): boolean {
   }
 }
 
+/** Ollama on this computer, asked through its own /api/chat or /api/generate */
+export function isLocalOllamaNative(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return ['localhost', '127.0.0.1', '[::1]', '::1'].includes(u.hostname) && u.port === '11434' && /^\/api\/(?:chat|generate)\/?$/.test(u.pathname)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The same context for every text request: Ollama reloads a model whenever the context changes
+ * (measured 2.5 s of GPU and CPU each time), so the translator, memory, game comments and her chat
+ * all ask for LOCAL_CHAT_NUM_CTX unless they chose one. A request with pictures keeps its own
+ * (the vision calls set theirs), and so does one that already says it.
+ */
+export function withChatContext(body: Body): Body {
+  const options = (body.options && typeof body.options === 'object' ? body.options : {}) as Body
+  if (options.num_ctx !== undefined) return body
+  const hasImages = Array.isArray(body.images) || (Array.isArray(body.messages) && body.messages.some((m: Body) => Array.isArray(m?.images) && m.images.length))
+  if (hasImages) return body
+  return { ...body, options: { ...options, num_ctx: LOCAL_CHAT_NUM_CTX } }
+}
+
 /** "data:image/png;base64,AAAA" -> "AAAA" (Ollama takes bare base64) */
 function bareBase64(url: string): string | null {
   const m = /^data:[^;,]+;base64,(.+)$/s.exec(url)
