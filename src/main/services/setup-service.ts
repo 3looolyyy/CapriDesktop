@@ -874,7 +874,13 @@ export class SetupService {
     }
     const template = fs.readFileSync(scriptPath('Modelfile.capri'), 'utf-8')
     const modelfile = path.join(os.tmpdir(), 'capri.Modelfile')
-    const content = isMac ? template.replace(/^FROM\s+.+$/m, `FROM ${DEFAULT_MODEL}`) : template
+    // Her prompt (persona, tools, conversation) is about 5400 tokens before anything is said, and
+    // Ollama's default cut it at 2048, leaving a plain assistant ("I'm sorry, but I can't assist
+    // with that"). The Modelfile asks for 12288, which also holds when the Ollama app started the
+    // server instead of Capri. A Mac keeps the 2048 Capri gives Ollama there: 8 GB of shared memory
+    const content = isMac
+      ? template.replace(/^FROM\s+.+$/m, `FROM ${DEFAULT_MODEL}`).replace(/^PARAMETER num_ctx .*(?:\r?\n|$)/m, '')
+      : template
     fs.writeFileSync(modelfile, content.replace(/\{name\}/g, getUserName()), 'utf-8')
     log('persona', `ollama create capri (persona for ${getUserName()})`)
     const code = await run(cli, ['create', 'capri', '-f', modelfile], (l) => log('persona', l))
