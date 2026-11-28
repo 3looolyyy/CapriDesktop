@@ -987,6 +987,30 @@ def whisper_prompt(language):
     return WHISPER_NAMES + WHISPER_PHRASES.get(language, "")
 
 
+def _words(text: str) -> list:
+    return re.findall(r"[\w']+", (text or "").lower())
+
+
+def is_prompt_echo(text: str, prompt: str) -> bool:
+    """
+    With only noise in the audio, Whisper sometimes writes back the prompt it was given ("Capri,
+    Cyberpunk 2077, Night City, Ripperdoc, Cyberware, Choom,"): a request nobody made, and the
+    wake word in it made her answer. An echo is a run of four or more words straight out of the
+    prompt, written as a list (three or more parts); a real sentence that uses a few of those
+    names never is, and a whole prompt-length echo counts even without the commas.
+    """
+    words = _words(text)
+    if len(words) < 4:
+        return False
+    prompt_words = _words(prompt)
+    n = len(words)
+    contiguous = any(prompt_words[i:i + n] == words for i in range(len(prompt_words) - n + 1))
+    if not contiguous:
+        return False
+    parts = [p for p in re.split(r"[,.;:!?]+", text) if p.strip()]
+    return len(parts) >= 3 or n >= 10
+
+
 def choose_language(probs: dict, hint: str = None) -> str:
     """
     The language of the audio. With a clear winner, that one. In a close call accented English
@@ -1044,16 +1068,28 @@ def transcribe_audio_internal(input_file: str, language: str = None, hint: str =
             except Exception:
                 lang_arg = None
 
+        prompt = "Hey Capri. Open Spotify. What is on my screen?" if sys.platform == "darwin" else whisper_prompt(lang_arg)
+
         def run(m):
             segs, inf = m.transcribe(
                 audio_file,
                 language=lang_arg,
-                initial_prompt="Hey Capri. Open Spotify. What is on my screen?" if sys.platform == "darwin" else whisper_prompt(lang_arg),
+                initial_prompt=prompt,
                 beam_size=5,
                 vad_filter=True,
                 vad_parameters=dict(min_silence_duration_ms=250)
             )
-            return " ".join([segment.text.strip() for segment in segs]).strip(), inf
+            texts = [segment.text.strip() for segment in segs]
+            if sys.platform != "darwin":
+                echoes = [t for t in texts if is_prompt_echo(t, prompt)]
+                if echoes:
+                    sys.stderr.write(f"[STT] Ignoring what Whisper copied from its prompt: {' '.join(echoes)}\n")
+                texts = [t for t in texts if t not in echoes]
+                # The same echo split across two segments
+                if is_prompt_echo(" ".join(texts), prompt):
+                    sys.stderr.write(f"[STT] Ignoring what Whisper copied from its prompt: {' '.join(texts)}\n")
+                    texts = []
+            return " ".join(texts).strip(), inf
 
         try:
             raw_text, info = run(model)
