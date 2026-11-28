@@ -21,6 +21,7 @@
     "test:tool-calls": "node --test scripts/test-content-tool-calls.mjs",
     "test:heard-and-said": "node --test scripts/test-heard-and-said.mjs",
     "test:backup": "node --test scripts/test-backup.mjs",
+    "test:ollama-chat": "node --test scripts/test-ollama-chat.mjs",
     "test:gpu-budget": "node --test scripts/test-gpu-budget.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",

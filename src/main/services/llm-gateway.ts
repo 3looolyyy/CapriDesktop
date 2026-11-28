@@ -16,6 +16,7 @@ import { scriptPath } from './app-paths'
 import { aiAppStatus, closeAiAppSessions, isAiAppId, runAiApp, warmAiApp, type AiAppId } from './ai-apps'
 import { personalize } from './user-profile'
 import { DEFAULT_SYSTEM_PROMPT, getSystemPromptPersona } from './system-prompt-store'
+import { LOCAL_CHAT_NUM_CTX, fromNativeChat, isLocalOllamaChat, nativeChatUrl, toNativeChat } from './ollama-chat'
 
 /** 'app': an AI app installed on this PC (Antigravity, Claude Code, Codex): preset says which, model its model */
 export type LlmProvider = 'local' | 'cloud' | 'app'
@@ -451,9 +452,32 @@ async function ollamaAnswer(res: Response, stream: boolean, kind: 'chat' | 'gene
   return jsonResponse(answer)
 }
 
+/**
+ * A local model asked through Ollama's OpenAI-style endpoint goes to its own /api/chat instead,
+ * which takes the context size (see ollama-chat.ts). A Mac keeps the 2048 tokens Capri gives Ollama
+ * there (8 GB of shared memory), and a streaming request or another server is left as it was.
+ */
+async function localChat(input: string, init?: RequestInit): Promise<Response> {
+  if (process.platform === 'darwin' || !isLocalOllamaChat(input) || typeof init?.body !== 'string') return fetch(input, init)
+  let req: Body
+  try {
+    req = JSON.parse(init.body)
+  } catch {
+    return fetch(input, init)
+  }
+  if (req.stream) return fetch(input, init)
+  const res = await fetch(nativeChatUrl(input), { ...init, body: JSON.stringify(toNativeChat(req)) })
+  if (!res.ok) return new Response(await res.text(), { status: res.status, headers: { 'Content-Type': 'application/json' } })
+  const data = (await res.json()) as Body
+  // A prompt that fills the whole context was cut by Ollama: the start of it (her persona) is gone
+  const read = Number(data.prompt_eval_count) || 0
+  if (read >= LOCAL_CHAT_NUM_CTX - 64) console.warn(`[LLM] The prompt for ${req.model} filled the whole context (${read} of ${LOCAL_CHAT_NUM_CTX} tokens): Ollama cut its start`)
+  return jsonResponse(fromNativeChat(data))
+}
+
 /** Drop-in replacement for fetch() on every LLM call */
 export async function llmFetch(input: string, init?: RequestInit): Promise<Response> {
-  if (!isCloudMode()) return fetch(input, init)
+  if (!isCloudMode()) return localChat(input, init)
 
   const settings = load()
   const viaApp = settings.provider === 'app'
