@@ -79,6 +79,10 @@ const QUESTIONS = {
   'music': ['how do I play music?', '¿cómo pongo música?'],
   'bug-report': ['how do I report a bug?', '¿cómo hago un reporte de bug?'],
   'away': ['how do I hide you?', '¿cómo te escondo?'],
+  'minecraft-join': ['how do I make you join my Minecraft world?', '¿cómo hago para que te unas a mi mundo de Minecraft?'],
+  'minecraft-takeover': ['how do I make you take control of my Minecraft character?', '¿cómo hago para que tomes el control de mi personaje en Minecraft?'],
+  'minecraft-fight-build': ['how do I make you build a house in Minecraft?', '¿cómo hago para que construyas una casa en Minecraft?'],
+  'voice-engines': ['how do I change your voice?', '¿cómo cambio tu voz?'],
   backup: ['how do I export your data?', 'how can I move you to another PC?', '¿cómo exporto tus datos?', '¿cómo hago una copia de seguridad de vos?', 'how do I import your data after reinstalling?', 'comment exporter tes données ?', 'wie kann ich deine daten exportieren?']
 }
 
@@ -114,7 +118,7 @@ test('commands and ordinary questions are not taken for help', () => {
     'how do I update node?', 'how do I check the python version?', 'how do I build an app?', 'how do I hide a div?', 'how do I copy to the clipboard?', 'how do I install microsoft office?',
     '这首歌怎么样？', 'как сделать больше денег', 'how do I write an excel macro?', 'how do I upload a video to youtube?', 'how do I draw a circle in css?', 'how do I change the language in python?',
     'how do I read the logs in docker?', '¿cómo actualizo windows?', 'how do I scan a document?', 'how do I make music in fl studio?', 'how do I rank up in valorant?', 'how do I search a list in python?',
-    'how do I take a screenshot of my screen?', 'how do I export a video in premiere?', 'how do I import a csv in python?', 'how do I back up my phone?', '¿cómo exporto un video en premiere?', '¿cómo hago una app en react?', 'comment installer une appli ?', 'wie aktualisiere ich windows?', '怎么办？'
+    'how do I take a screenshot of my screen?', 'how do I export a video in premiere?', 'how do I import a csv in python?', 'how do I back up my phone?', 'how do I build a nether portal?', 'how do I find coordinates in google maps?', 'how do I craft an iron pickaxe?', 'how do I use the elevenlabs api in python?', '¿cómo exporto un video en premiere?', '¿cómo hago una app en react?', 'comment installer une appli ?', 'wie aktualisiere ich windows?', '怎么办？'
   ]) {
     assert.equal(help.parseHelpRequest(q), null, `"${q}" was taken for a help question`)
   }

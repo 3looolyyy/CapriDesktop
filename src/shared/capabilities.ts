@@ -12,7 +12,7 @@ import type { HotkeyAction } from './hotkeys'
 export type HelpLang = 'en' | 'es' | 'pt' | 'fr' | 'de' | 'it' | 'ru' | 'ja' | 'ko' | 'zh'
 export const HELP_LANGS: HelpLang[] = ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'ja', 'ko', 'zh']
 
-export type CapabilityCategory = 'move' | 'voice' | 'screen' | 'gaming' | 'party' | 'music' | 'pc' | 'memory' | 'create' | 'app'
+export type CapabilityCategory = 'move' | 'voice' | 'screen' | 'gaming' | 'minecraft' | 'party' | 'music' | 'pc' | 'memory' | 'create' | 'app'
 
 /** How the example phrases are recognized, for the test: a phrase list in spoken-commands, or a command */
 export type CapabilityCheck = 'hold' | 'move' | 'watch' | 'stopWatch' | 'apps' | 'version'
@@ -43,6 +43,7 @@ export const CATEGORY_TITLES: Record<CapabilityCategory, Record<HelpLang, string
   voice: { en: 'Talking', es: 'Hablar', pt: 'Conversar', fr: 'Parler', de: 'Sprechen', it: 'Parlare', ru: 'Разговор', ja: '会話', ko: '대화', zh: '对话' },
   screen: { en: 'Your screen', es: 'Tu pantalla', pt: 'Sua tela', fr: 'Ton écran', de: 'Dein Bildschirm', it: 'Il tuo schermo', ru: 'Твой экран', ja: '画面', ko: '화면', zh: '你的屏幕' },
   gaming: { en: 'Gaming', es: 'Gaming', pt: 'Jogos', fr: 'Jeux', de: 'Gaming', it: 'Giochi', ru: 'Игры', ja: 'ゲーム', ko: '게임', zh: '游戏' },
+  minecraft: { en: 'Minecraft', es: 'Minecraft', pt: 'Minecraft', fr: 'Minecraft', de: 'Minecraft', it: 'Minecraft', ru: 'Minecraft', ja: 'マインクラフト', ko: '마인크래프트', zh: 'Minecraft' },
   party: { en: 'Watching together', es: 'Ver juntos', pt: 'Assistir juntos', fr: 'Regarder ensemble', de: 'Zusammen schauen', it: 'Guardare insieme', ru: 'Смотреть вместе', ja: '一緒に見る', ko: '같이 보기', zh: '一起看' },
   music: { en: 'Music', es: 'Música', pt: 'Música', fr: 'Musique', de: 'Musik', it: 'Musica', ru: 'Музыка', ja: '音楽', ko: '음악', zh: '音乐' },
   pc: { en: 'Your PC', es: 'Tu PC', pt: 'Seu PC', fr: 'Ton PC', de: 'Dein PC', it: 'Il tuo PC', ru: 'Твой ПК', ja: 'PC操作', ko: 'PC', zh: '你的电脑' },
@@ -573,6 +574,161 @@ export const CAPABILITIES: Capability[] = [
       ja: ['私の頭脳', '頭脳は私が考えるためのAIモデルだよ。Ollamaのローカルモデル、キーを使うクラウド、またはいつも使ってるAIアプリ。設定 > AIとモデルで選んでね。ベンチマークでPCに一番速いものがわかるよ。'],
       ko: ['내 두뇌', '내 두뇌는 내가 생각할 때 쓰는 AI 모델이야. Ollama의 로컬 모델, 네 키를 쓰는 클라우드, 또는 이미 쓰는 AI 앱이 있어. 설정 > AI 및 모델에서 고르고, 벤치마크로 네 PC에서 제일 빠른 걸 확인해.'],
       zh: ['我的大脑', '我的大脑就是我用来思考的 AI 模型：Ollama 里的本地模型、用你的密钥的云服务，或你已经在用的 AI 应用。在设置 > AI 与模型里选择；基准测试会告诉你哪个在你电脑上最快。']
+    }
+  },
+  {
+    id: 'minecraft-join',
+    category: 'minecraft',
+    say: {
+      en: ['join my Minecraft world', 'leave the Minecraft world'], es: ['unite a mi mundo de Minecraft', 'salí del mundo de Minecraft'],
+      pt: ['entra no meu mundo do Minecraft', 'sai do mundo do Minecraft'], fr: ['rejoins mon monde Minecraft', 'quitte le monde Minecraft'],
+      de: ['komm in meine Minecraft-Welt', 'verlass die Minecraft-Welt'], it: ['entra nel mio mondo di Minecraft', 'esci dal mondo di Minecraft'],
+      ru: ['зайди в мой мир Minecraft', 'выйди из мира Minecraft'], ja: ['私のMinecraftの世界に来て', 'Minecraftの世界から出て'],
+      ko: ['내 마인크래프트 월드에 들어와', '마인크래프트 월드에서 나가'], zh: ['加入我的Minecraft世界', '离开Minecraft世界']
+    },
+    keywords: ['join my world', 'unite a mi mundo', 'sumate a mi mundo'],
+    generic: ['minecraft', 'maincra', 'join', 'unirte', 'unite', 'unas', 'sumate', 'entres', 'leave', 'salir', 'salgas', 'entra no meu mundo', 'rejoins', 'komm in', 'entra nel', 'зайди', '世界に来', '들어와', '加入'],
+    text: {
+      en: ['Join your Minecraft world', 'With Minecraft Java 26.3 open (Fabric plus the Capri Craft mod), say {say} and I glitch off your desktop and show up next to you with my own body. While I\'m in your world, orders don\'t need "Capri" first. {say2} or "go back to the desktop" brings me home.'],
+      es: ['Unirme a tu mundo de Minecraft', 'Con Minecraft Java 26.3 abierto (Fabric y el mod Capri Craft), decí {say} y me glitcheo del escritorio para aparecer al lado tuyo con mi propio cuerpo. Mientras estoy en tu mundo, las órdenes no necesitan "Capri" adelante. {say2} o "volvé al escritorio" me trae de vuelta.'],
+      pt: ['Entrar no seu mundo do Minecraft', 'Com o Minecraft Java 26.3 aberto (Fabric e o mod Capri Craft), diga {say} e eu sumo da área de trabalho e apareço do seu lado com meu próprio corpo. Enquanto estou no seu mundo, as ordens não precisam de "Capri" antes. {say2} ou "go back to the desktop" me traz de volta.'],
+      fr: ['Rejoindre ton monde Minecraft', 'Avec Minecraft Java 26.3 ouvert (Fabric et le mod Capri Craft), dis {say} et je quitte ton bureau pour apparaître à côté de toi avec mon propre corps. Tant que je suis dans ton monde, pas besoin de dire "Capri" avant les ordres. {say2} ou "go back to the desktop" me ramène.'],
+      de: ['In deine Minecraft-Welt kommen', 'Mit offenem Minecraft Java 26.3 (Fabric und die Capri-Craft-Mod) sag {say}, und ich verschwinde vom Desktop und tauche mit eigenem Körper neben dir auf. Solange ich in deiner Welt bin, brauchen Befehle kein "Capri" davor. {say2} oder "go back to the desktop" holt mich zurück.'],
+      it: ['Entrare nel tuo mondo di Minecraft', 'Con Minecraft Java 26.3 aperto (Fabric e la mod Capri Craft), di\' {say} e sparisco dal desktop per apparire accanto a te con il mio corpo. Finché sono nel tuo mondo, gli ordini non hanno bisogno di "Capri" davanti. {say2} o "go back to the desktop" mi riporta indietro.'],
+      ru: ['Зайти в твой мир Minecraft', 'Когда открыт Minecraft Java 26.3 (Fabric и мод Capri Craft), скажи {say}, и я исчезну с рабочего стола и появлюсь рядом с тобой в собственном теле. Пока я в твоём мире, «Capri» перед приказами говорить не нужно. {say2} или «go back to the desktop» вернёт меня обратно.'],
+      ja: ['Minecraftの世界に入る', 'Minecraft Java 26.3（FabricとCapri Craft mod）を開いて{say}と言えば、デスクトップから消えて自分の体であなたの隣に現れるよ。世界にいる間は命令の前に「Capri」はいらないよ。{say2}か「go back to the desktop」で戻るね。'],
+      ko: ['마인크래프트 월드에 들어가기', '마인크래프트 자바 26.3(Fabric과 Capri Craft 모드)을 켜고 {say}라고 하면 바탕화면에서 사라져서 내 몸으로 네 옆에 나타나. 월드에 있는 동안은 명령 앞에 "Capri"를 안 붙여도 돼. {say2}나 "go back to the desktop"이라고 하면 돌아올게.'],
+      zh: ['加入你的Minecraft世界', '打开Minecraft Java 26.3（Fabric加Capri Craft模组）后说{say}，我就从桌面消失，用自己的身体出现在你身边。我在你的世界里时，命令前不用先叫"Capri"。说{say2}或"go back to the desktop"我就回来。']
+    }
+  },
+  {
+    id: 'minecraft-orders',
+    category: 'minecraft',
+    say: {
+      en: ['follow me', 'stay here'], es: ['seguime', 'quedate acá'], pt: ['me segue', 'fica aqui'], fr: ['suis-moi', 'reste ici'], de: ['folge mir', 'bleib hier'],
+      it: ['seguimi', 'resta qui'], ru: ['иди за мной', 'стой здесь'], ja: ['ついてきて', 'ここで待って'], ko: ['따라와', '여기 있어'], zh: ['跟着我', '待在这里']
+    },
+    keywords: [],
+    generic: ['minecraft', 'follow me', 'seguime', 'seguirme', 'stay here', 'quedate', 'inventory', 'inventario', 'come here', 'veni aca'],
+    text: {
+      en: ['Orders in your world', 'Say {say}, {say2}, "come here", "stop", "what do you have?", "give me everything" or "drop everything". I keep my things if I die, and I come back if you leave me far away.'],
+      es: ['Órdenes en tu mundo', 'Decí {say}, {say2}, "vení acá", "pará", "¿qué tenés?", "dame todo" o "tirá todo". Si muero conservo mis cosas, y vuelvo si me dejás lejos.'],
+      pt: ['Ordens no seu mundo', 'Diga {say}, {say2}, "come here", "stop", "what do you have?", "give me everything" ou "drop everything". Se eu morrer, fico com minhas coisas.'],
+      fr: ['Ordres dans ton monde', 'Dis {say}, {say2}, "come here", "stop", "what do you have?", "give me everything" ou "drop everything". Si je meurs, je garde mes affaires.'],
+      de: ['Befehle in deiner Welt', 'Sag {say}, {say2}, "come here", "stop", "what do you have?", "give me everything" oder "drop everything". Wenn ich sterbe, behalte ich meine Sachen.'],
+      it: ['Ordini nel tuo mondo', 'Di\' {say}, {say2}, "come here", "stop", "what do you have?", "give me everything" o "drop everything". Se muoio tengo le mie cose.'],
+      ru: ['Приказы в твоём мире', 'Скажи {say}, {say2}, «come here», «stop», «what do you have?», «give me everything» или «drop everything». Если я умру, мои вещи останутся при мне.'],
+      ja: ['世界での命令', '{say}、{say2}、「come here」、「stop」、「what do you have?」、「give me everything」、「drop everything」と言ってね。死んでも持ち物はなくならないよ。'],
+      ko: ['월드에서 명령하기', '{say}, {say2}, "come here", "stop", "what do you have?", "give me everything", "drop everything"이라고 말해. 내가 죽어도 아이템은 그대로야.'],
+      zh: ['在你的世界里下命令', '说{say}、{say2}、"come here"、"stop"、"what do you have?"、"give me everything"或"drop everything"。我死了也不会掉东西。']
+    }
+  },
+  {
+    id: 'minecraft-gather',
+    category: 'minecraft',
+    say: {
+      en: ['bring me 16 wood', 'make me an iron pickaxe'], es: ['traeme 16 de madera', 'haceme un pico de hierro'], pt: ['me traz 16 de madeira', 'faz uma picareta de ferro pra mim'],
+      fr: ['apporte-moi 16 bois', 'fabrique-moi une pioche en fer'], de: ['bring mir 16 Holz', 'bau mir eine Eisenspitzhacke'], it: ['portami 16 legna', 'fammi un piccone di ferro'],
+      ru: ['принеси мне 16 дерева', 'сделай мне железную кирку'], ja: ['木を16個持ってきて', '鉄のツルハシを作って'], ko: ['나무 16개 가져와', '철 곡괭이 만들어줘'], zh: ['给我拿16个木头', '给我做一把铁镐']
+    },
+    keywords: [],
+    generic: ['minecraft', 'pickaxe', 'pico de', 'craft', 'craftear', 'craftees', 'bring me', 'traeme', 'traigas', 'gather', 'juntar', 'madera', 'wood'],
+    text: {
+      en: ['Gather and craft', 'Say {say} or {say2}: I chop, mine, smelt and craft whatever is missing, then hand it to you. I know wood, planks, sticks, stone, coal, iron, diamonds, flint, obsidian, food, pickaxes, swords, armor, crafting tables and furnaces. "Give me 10 stone" works too.'],
+      es: ['Juntar y craftear', 'Decí {say} o {say2}: talo, mino, fundo y crafteo lo que falte, y te lo doy. Conozco madera, tablas, palos, piedra, carbón, hierro, diamantes, pedernal, obsidiana, comida, picos, espadas, armadura, mesas de crafteo y hornos. "Dame 10 de piedra" también funciona.'],
+      pt: ['Coletar e fabricar', 'Diga {say} ou {say2}: eu corto, mino, fundo e fabrico o que faltar e te entrego. Conheço madeira, tábuas, gravetos, pedra, carvão, ferro, diamantes, pederneira, obsidiana, comida, picaretas, espadas, armadura, bancadas e fornalhas.'],
+      fr: ['Récolter et fabriquer', 'Dis {say} ou {say2} : je coupe, je mine, je fais fondre et je fabrique ce qui manque, puis je te le donne. Je connais le bois, les planches, les bâtons, la pierre, le charbon, le fer, les diamants, le silex, l\'obsidienne, la nourriture, les pioches, les épées, l\'armure, les établis et les fours.'],
+      de: ['Sammeln und herstellen', 'Sag {say} oder {say2}: Ich fälle, baue ab, schmelze und stelle her, was fehlt, und gebe es dir. Ich kenne Holz, Bretter, Stöcke, Stein, Kohle, Eisen, Diamanten, Feuerstein, Obsidian, Essen, Spitzhacken, Schwerter, Rüstung, Werkbänke und Öfen.'],
+      it: ['Raccogliere e craftare', 'Di\' {say} o {say2}: taglio, scavo, fondo e crafto quello che manca, poi te lo do. Conosco legna, assi, bastoni, pietra, carbone, ferro, diamanti, selce, ossidiana, cibo, picconi, spade, armature, banchi da lavoro e fornaci.'],
+      ru: ['Собирать и создавать', 'Скажи {say} или {say2}: я рублю, копаю, переплавляю и создаю всё, чего не хватает, и отдаю тебе. Я знаю дерево, доски, палки, камень, уголь, железо, алмазы, кремень, обсидиан, еду, кирки, мечи, броню, верстаки и печи.'],
+      ja: ['集めてクラフト', '{say}や{say2}と言えば、木を切って、掘って、精錬して、足りないものをクラフトして渡すよ。木、板、棒、石、石炭、鉄、ダイヤ、火打石、黒曜石、食べ物、ツルハシ、剣、防具、作業台、かまどがわかるよ。'],
+      ko: ['모으고 만들기', '{say}나 {say2}라고 하면 나무를 베고, 캐고, 굽고, 모자란 걸 만들어서 줄게. 나무, 판자, 막대기, 돌, 석탄, 철, 다이아몬드, 부싯돌, 흑요석, 음식, 곡괭이, 검, 갑옷, 제작대, 화로를 알아.'],
+      zh: ['收集和合成', '说{say}或{say2}：我会砍树、挖矿、冶炼，把缺的东西合成出来交给你。我认识木头、木板、木棍、石头、煤、铁、钻石、燧石、黑曜石、食物、镐、剑、盔甲、工作台和熔炉。']
+    }
+  },
+  {
+    id: 'minecraft-fight-build',
+    category: 'minecraft',
+    say: {
+      en: ['kill the zombies', 'build me a stone house'], es: ['matá a los zombies', 'construime una casa de piedra'], pt: ['mata os zumbis', 'constrói uma casa de pedra pra mim'],
+      fr: ['tue les zombies', 'construis-moi une maison en pierre'], de: ['töte die Zombies', 'bau mir ein Steinhaus'], it: ['uccidi gli zombie', 'costruiscimi una casa di pietra'],
+      ru: ['убей зомби', 'построй мне каменный дом'], ja: ['ゾンビを倒して', '石の家を建てて'], ko: ['좀비 죽여', '돌집 지어줘'], zh: ['杀掉僵尸', '给我盖一座石头房子']
+    },
+    keywords: ['construyas', 'mates a los', 'te construyas'],
+    generic: ['minecraft', 'kill', 'mates', 'zombies', 'build', 'construir', 'construyas', 'house', 'casa', 'coordinates', 'coordenadas', 'tower', 'torre', 'shelter', 'refugio'],
+    text: {
+      en: ['Fight, build and travel', 'Say {say} (zombies, skeletons, creepers, spiders, cows, pigs, sheep, chickens or "the monsters") or {say2} (a house, shelter, tower or wall, of stone or wood). "Go to 100 64 -200" sends me to those coordinates.'],
+      es: ['Pelear, construir y viajar', 'Decí {say} (zombies, esqueletos, creepers, arañas, vacas, cerdos, ovejas, pollos o "los monstruos") o {say2} (una casa, refugio, torre o muro, de piedra o madera). "Andá a 100 64 -200" me manda a esas coordenadas.'],
+      pt: ['Lutar, construir e viajar', 'Diga {say} (zumbis, esqueletos, creepers, aranhas, vacas, porcos, ovelhas, galinhas ou "os monstros") ou {say2} (uma casa, abrigo, torre ou muro, de pedra ou madeira). "Go to 100 64 -200" me manda para essas coordenadas.'],
+      fr: ['Combattre, construire et voyager', 'Dis {say} (zombies, squelettes, creepers, araignées, vaches, cochons, moutons, poulets ou "les monstres") ou {say2} (une maison, un abri, une tour ou un mur, en pierre ou en bois). "Go to 100 64 -200" m\'envoie à ces coordonnées.'],
+      de: ['Kämpfen, bauen und reisen', 'Sag {say} (Zombies, Skelette, Creeper, Spinnen, Kühe, Schweine, Schafe, Hühner oder "die Monster") oder {say2} (ein Haus, einen Unterschlupf, Turm oder eine Mauer, aus Stein oder Holz). "Go to 100 64 -200" schickt mich zu diesen Koordinaten.'],
+      it: ['Combattere, costruire e viaggiare', 'Di\' {say} (zombie, scheletri, creeper, ragni, mucche, maiali, pecore, galline o "i mostri") o {say2} (una casa, un rifugio, una torre o un muro, di pietra o legno). "Go to 100 64 -200" mi manda a quelle coordinate.'],
+      ru: ['Сражаться, строить и путешествовать', 'Скажи {say} (зомби, скелеты, криперы, пауки, коровы, свиньи, овцы, куры или «монстры») или {say2} (дом, укрытие, башня или стена, из камня или дерева). «Go to 100 64 -200» отправит меня по этим координатам.'],
+      ja: ['戦う、建てる、移動する', '{say}（ゾンビ、スケルトン、クリーパー、クモ、牛、豚、羊、ニワトリ、「モンスター」）や{say2}（家、シェルター、塔、壁。石か木で）と言ってね。「Go to 100 64 -200」でその座標に行くよ。'],
+      ko: ['싸우고, 짓고, 이동하기', '{say}(좀비, 스켈레톤, 크리퍼, 거미, 소, 돼지, 양, 닭, "몬스터")나 {say2}(집, 쉼터, 탑, 벽. 돌이나 나무로)라고 말해. "Go to 100 64 -200"이라고 하면 그 좌표로 갈게.'],
+      zh: ['战斗、建造和移动', '说{say}（僵尸、骷髅、苦力怕、蜘蛛、牛、猪、羊、鸡或"怪物"）或{say2}（房子、庇护所、塔或墙，石头或木头的）。说"Go to 100 64 -200"我就去那个坐标。']
+    }
+  },
+  {
+    id: 'minecraft-takeover',
+    category: 'minecraft',
+    say: {
+      en: ['go get me diamonds in Minecraft', 'give me back control'], es: ['andá a buscarme diamantes en Minecraft', 'devolveme el control'],
+      pt: ['vai buscar diamantes pra mim no Minecraft', 'me devolve o controle'], fr: ['va me chercher des diamants dans Minecraft', 'rends-moi le contrôle'],
+      de: ['hol mir Diamanten in Minecraft', 'gib mir die Kontrolle zurück'], it: ['vai a prendermi dei diamanti su Minecraft', 'ridammi il controllo'],
+      ru: ['добудь мне алмазы в Minecraft', 'верни мне управление'], ja: ['Minecraftでダイヤを取ってきて', '操作を返して'], ko: ['마인크래프트에서 다이아몬드 구해와', '조작 돌려줘'], zh: ['去Minecraft里给我找钻石', '把控制权还给我']
+    },
+    keywords: ['give me back control', 'devolveme el control', 'take control of my character', 'tomar el control de mi personaje', 'controlar mi personaje', 'control my character', 'tomes el control', 'control de mi personaje', 'juegues por mi', 'controles mi personaje'],
+    generic: ['minecraft', 'take control', 'control my', 'tomes el control', 'tomar el control', 'controles mi', 'play for me', 'juegues por mi', 'jugar por mi', 'nether', 'baritone', 'my player', 'mi personaje', 'my character'],
+    text: {
+      en: ['Let me play as you', 'When I\'m not in your world as a companion, ask for something with "Minecraft" in it, like {say}: I take over your own character and walk, mine, craft, smelt, eat, fight, put on armor and even build and light a Nether portal ("take me to the Nether"). Press K or say {say2} to take your character back.'],
+      es: ['Jugar en tu lugar', 'Cuando no estoy en tu mundo como compañera, pedime algo nombrando "Minecraft", como {say}: tomo el control de tu propio personaje y camino, mino, crafteo, fundo, como, peleo, me pongo armadura y hasta armo y prendo un portal al Nether ("llevame al Nether"). Apretá K o decí {say2} para recuperar tu personaje.'],
+      pt: ['Jogar no seu lugar', 'Quando não estou no seu mundo como companheira, peça algo dizendo "Minecraft", como {say}: eu assumo seu próprio personagem e ando, mino, fabrico, fundo, como, luto, visto armadura e até monto e acendo um portal para o Nether ("take me to the Nether"). Aperte K ou diga {say2} para pegar seu personagem de volta.'],
+      fr: ['Jouer à ta place', 'Quand je ne suis pas dans ton monde en compagne, demande-moi quelque chose en disant "Minecraft", comme {say} : je prends le contrôle de ton propre personnage et je marche, mine, fabrique, fais fondre, mange, combats, mets une armure et je construis même un portail du Nether ("take me to the Nether"). Appuie sur K ou dis {say2} pour reprendre ton personnage.'],
+      de: ['An deiner Stelle spielen', 'Wenn ich nicht als Begleiterin in deiner Welt bin, bitte mich um etwas mit "Minecraft" darin, wie {say}: Ich übernehme deine eigene Figur und laufe, baue ab, stelle her, schmelze, esse, kämpfe, ziehe Rüstung an und baue sogar ein Netherportal ("take me to the Nether"). Drück K oder sag {say2}, um deine Figur zurückzubekommen.'],
+      it: ['Giocare al posto tuo', 'Quando non sono nel tuo mondo come compagna, chiedimi qualcosa nominando "Minecraft", come {say}: prendo il controllo del tuo personaggio e cammino, scavo, crafto, fondo, mangio, combatto, indosso armature e costruisco perfino un portale per il Nether ("take me to the Nether"). Premi K o di\' {say2} per riprendere il tuo personaggio.'],
+      ru: ['Играть вместо тебя', 'Когда я не в твоём мире как напарница, попроси что-нибудь со словом «Minecraft», например {say}: я возьму управление твоим персонажем и буду ходить, копать, создавать, плавить, есть, сражаться, надевать броню и даже построю портал в Незер («take me to the Nether»). Нажми K или скажи {say2}, чтобы вернуть персонажа.'],
+      ja: ['あなたの代わりにプレイ', '仲間として世界にいないときは、{say}みたいに「Minecraft」を入れて頼んでね。あなたのキャラを操作して、歩いて、掘って、クラフトして、精錬して、食べて、戦って、防具を着て、ネザーポータルまで作るよ（「take me to the Nether」）。Kを押すか{say2}と言えば操作が戻るよ。'],
+      ko: ['네 대신 플레이하기', '동료로 월드에 있지 않을 때 {say}처럼 "마인크래프트"를 넣어서 부탁해. 네 캐릭터를 직접 조작해서 걷고, 캐고, 만들고, 굽고, 먹고, 싸우고, 갑옷을 입고, 네더 포털까지 만들어 ("take me to the Nether"). K를 누르거나 {say2}라고 하면 캐릭터를 돌려줄게.'],
+      zh: ['替你玩', '我不在你的世界里当同伴时，提到"Minecraft"来拜托我，比如{say}：我会接管你自己的角色，走路、挖矿、合成、冶炼、吃东西、战斗、穿盔甲，甚至搭好并点燃下界传送门（"take me to the Nether"）。按K或说{say2}就能拿回你的角色。']
+    }
+  },
+  {
+    id: 'minecraft-chat',
+    category: 'minecraft',
+    say: {},
+    keywords: [],
+    generic: ['minecraft', 'chat', 'game chat', 'chat del juego', 'chat de minecraft', 'escribirte', 'write to you'],
+    text: {
+      en: ['Talk to me from the game chat', 'While I\'m in your world, write to me in the Minecraft chat: I answer there and out loud on the desktop, and orders written in the chat work just like spoken ones.'],
+      es: ['Hablarme desde el chat del juego', 'Mientras estoy en tu mundo, escribime en el chat de Minecraft: te respondo ahí y en voz alta en el escritorio, y las órdenes escritas en el chat funcionan igual que las habladas.'],
+      pt: ['Falar comigo pelo chat do jogo', 'Enquanto estou no seu mundo, escreva no chat do Minecraft: respondo lá e em voz alta na área de trabalho, e ordens escritas no chat funcionam como as faladas.'],
+      fr: ['Me parler depuis le chat du jeu', 'Tant que je suis dans ton monde, écris-moi dans le chat de Minecraft : je réponds là et à voix haute sur le bureau, et les ordres écrits marchent comme ceux dits à voix haute.'],
+      de: ['Mit mir im Spielchat reden', 'Solange ich in deiner Welt bin, schreib mir im Minecraft-Chat: Ich antworte dort und laut auf dem Desktop, und geschriebene Befehle funktionieren wie gesprochene.'],
+      it: ['Parlarmi dalla chat del gioco', 'Finché sono nel tuo mondo, scrivimi nella chat di Minecraft: rispondo lì e ad alta voce sul desktop, e gli ordini scritti funzionano come quelli a voce.'],
+      ru: ['Говорить со мной в игровом чате', 'Пока я в твоём мире, пиши мне в чат Minecraft: я отвечу там и вслух на рабочем столе, а приказы в чате работают так же, как голосовые.'],
+      ja: ['ゲームのチャットで話す', '世界にいる間はMinecraftのチャットに書いてね。そこで返事して、デスクトップでも声で話すよ。チャットの命令も声と同じように使えるよ。'],
+      ko: ['게임 채팅으로 말하기', '내가 월드에 있는 동안 마인크래프트 채팅에 써 줘. 거기서 답하고 바탕화면에서도 소리 내서 말할게. 채팅으로 쓴 명령도 말로 한 것처럼 돼.'],
+      zh: ['在游戏聊天里跟我说话', '我在你的世界里时，在Minecraft聊天框里给我写字：我会在那里回复，也会在桌面上说出来，聊天里写的命令和说出来的一样有效。']
+    }
+  },
+  {
+    id: 'voice-engines',
+    category: 'voice',
+    say: {},
+    keywords: ['your voice', 'change your voice', 'tu voz', 'cambiar tu voz', 'cambio tu voz', 'sua voz', 'ta voix', 'deine stimme', 'tua voce', 'твой голос'],
+    generic: ['voice', 'voz', 'tts', 'voix', 'stimme', 'voce', 'голос', '声', '목소리', '声音', 'qwen', 'fish audio', 'elevenlabs', 'clone', 'clonar', 'local voice', 'voz local'],
+    text: {
+      en: ['My voice', 'Choose how I sound in Settings > TTS: Edge (free, online), Fish Audio or ElevenLabs with your key, or Qwen3-TTS, a voice that runs on your own PC with preset speakers, voice cloning from a short clip, or a voice designed from a description. The bar there shows whether it fits your GPU.'],
+      es: ['Mi voz', 'Elegí cómo sueno en Configuración > TTS: Edge (gratis, online), Fish Audio o ElevenLabs con tu key, o Qwen3-TTS, una voz que corre en tu propia PC con voces de fábrica, clonación desde un audio corto o una voz diseñada a partir de una descripción. La barra de ahí muestra si entra en tu GPU.'],
+      pt: ['Minha voz', 'Escolha como eu soo em Configurações > TTS: Edge (grátis, online), Fish Audio ou ElevenLabs com sua chave, ou Qwen3-TTS, uma voz que roda no seu PC com vozes prontas, clonagem a partir de um áudio curto ou uma voz criada por descrição. A barra ali mostra se cabe na sua GPU.'],
+      fr: ['Ma voix', 'Choisis ma voix dans Paramètres > TTS : Edge (gratuit, en ligne), Fish Audio ou ElevenLabs avec ta clé, ou Qwen3-TTS, une voix qui tourne sur ton PC avec des voix prêtes, le clonage à partir d\'un court extrait ou une voix créée à partir d\'une description. La barre indique si ça tient dans ta carte graphique.'],
+      de: ['Meine Stimme', 'Wähle in Einstellungen > TTS, wie ich klinge: Edge (kostenlos, online), Fish Audio oder ElevenLabs mit deinem Schlüssel, oder Qwen3-TTS, eine Stimme, die auf deinem PC läuft, mit fertigen Sprechern, Stimmklonen aus einem kurzen Clip oder einer Stimme aus einer Beschreibung. Der Balken zeigt, ob sie auf deine GPU passt.'],
+      it: ['La mia voce', 'Scegli come suono in Impostazioni > TTS: Edge (gratis, online), Fish Audio o ElevenLabs con la tua chiave, oppure Qwen3-TTS, una voce che gira sul tuo PC con voci pronte, clonazione da un breve audio o una voce creata da una descrizione. La barra mostra se entra nella tua GPU.'],
+      ru: ['Мой голос', 'Выбери, как я звучу, в Настройки > TTS: Edge (бесплатно, онлайн), Fish Audio или ElevenLabs с твоим ключом, или Qwen3-TTS — голос, который работает на твоём ПК: готовые голоса, клонирование по короткой записи или голос по описанию. Полоска покажет, хватит ли видеопамяти.'],
+      ja: ['私の声', '設定 > TTSで声を選べるよ。Edge（無料・オンライン）、キーを使うFish AudioやElevenLabs、またはPC上で動くQwen3-TTS（プリセット話者、短い音声からのクローン、説明から作る声）。バーでGPUに収まるか見られるよ。'],
+      ko: ['내 목소리', '설정 > TTS에서 내 목소리를 골라. Edge(무료, 온라인), 네 키로 쓰는 Fish Audio나 ElevenLabs, 또는 네 PC에서 돌아가는 Qwen3-TTS(기본 목소리, 짧은 녹음으로 복제, 설명으로 만드는 목소리)가 있어. 막대가 GPU에 들어가는지 보여줘.'],
+      zh: ['我的声音', '在设置 > TTS里选择我的声音：Edge（免费、在线）、用你的密钥的Fish Audio或ElevenLabs，或者在你自己电脑上运行的Qwen3-TTS（预设声音、用短音频克隆、按描述设计声音）。那里的进度条会显示显存是否够用。']
     }
   },
   {
