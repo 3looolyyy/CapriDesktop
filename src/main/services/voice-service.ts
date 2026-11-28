@@ -67,6 +67,12 @@ export class VoiceService {
   private sttWorker: ChildProcess | null = null
   /** The worker loads Whisper before it answers, and the first time it also downloads it */
   private sttState: 'off' | 'loading' | 'ready' | 'failed' = 'off'
+  /**
+   * Whisper is loaded when the mic is about to be used and closed after this long unused: loaded
+   * at every start it held about 1.5 GB of RAM and 0.8 GB of VRAM for people who never talk to her
+   */
+  private sttIdleTimer: NodeJS.Timeout | null = null
+  private static readonly STT_IDLE_MS = Number(process.env.CAPRI_STT_IDLE_MS) || 10 * 60_000
   private lastTranscript: { text: string; lang: string; at: number } | null = null
   private pendingRequests: Map<string, {
     resolve: (res: TranscribeResult) => void
@@ -306,6 +312,7 @@ export class VoiceService {
    * Starts and maintains a persistent background Whisper STT worker for sub-second responses
    */
   public ensureWorker(): void {
+    this.touchStt()
     if (this.sttWorker && !this.sttWorker.killed) return
 
     this.sttState = 'loading'
@@ -407,6 +414,34 @@ export class VoiceService {
   /**
    * Transcribes an audio Buffer into text using local faster-whisper on GPU
    */
+  /** The mic is about to be used: Whisper loads while the user is still talking. Not for cloud transcription */
+  public warmStt(): void {
+    if (consciousnessService.getLanguageSettings().sttEngine === 'cloud') return
+    this.ensureWorker()
+  }
+
+  /** Used just now: the idle countdown starts again */
+  private touchStt(): void {
+    if (this.sttIdleTimer) clearTimeout(this.sttIdleTimer)
+    this.sttIdleTimer = setTimeout(() => this.unloadIdleStt(), VoiceService.STT_IDLE_MS)
+    this.sttIdleTimer.unref?.()
+  }
+
+  private unloadIdleStt(): void {
+    this.sttIdleTimer = null
+    const worker = this.sttWorker
+    if (!worker) return
+    // Mid-transcription: it waits for the next round
+    if (this.pendingRequests.size > 0) return this.touchStt()
+    console.log('[VoiceService] Whisper unused for a while: closing it to free its memory (it loads again with the next phrase)')
+    // Cleared first, so its close isn't taken for a failure
+    this.sttWorker = null
+    this.sttState = 'off'
+    try {
+      worker.kill()
+    } catch {}
+  }
+
   /** Starts over with whatever Python is installed now: the one it started with may not have had Whisper */
   public restartWorker(): void {
     if (this.sttWorker) {
@@ -495,6 +530,7 @@ export class VoiceService {
         this.sttWorker!.stdin!.write(payload)
       })
       if (!partial) console.log(`[VoiceService] Whisper transcribed in ${Date.now() - startedAt}ms: "${result.text || result.error || ''}"`)
+      this.touchStt()
       if (!partial && result.success && result.text && (result as { language?: string }).language) {
         this.lastTranscript = { text: result.text, lang: (result as { language?: string }).language as string, at: Date.now() }
       }

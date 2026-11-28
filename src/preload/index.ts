@@ -460,6 +460,8 @@ const api = {
     transcribe: (audioData: ArrayBuffer | Uint8Array, partial?: boolean): Promise<{ success: boolean; text?: string; error?: string }> =>
       ipcRenderer.invoke(IPC_CHANNELS.VOICE_TRANSCRIBE, audioData, partial),
     sttState: (): Promise<'off' | 'loading' | 'ready' | 'failed'> => ipcRenderer.invoke(IPC_CHANNELS.VOICE_STT_STATE),
+    /** The mic is about to be used: Whisper loads while the user talks */
+    warmStt: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.VOICE_WARM_STT),
     getArrowKeys: (): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.ARROW_KEYS_GET),
     setArrowKeys: (enabled: boolean): Promise<boolean> => ipcRenderer.invoke(IPC_CHANNELS.ARROW_KEYS_SET, enabled),
     getHotkeys: (): Promise<Hotkeys> => ipcRenderer.invoke(IPC_CHANNELS.HOTKEYS_GET),

@@ -165,6 +165,8 @@ export const IPC_CHANNELS = {
   // Voice Core (Speech-to-Text and Text-to-Speech)
   VOICE_TRANSCRIBE: 'voice:transcribe',
   VOICE_STT_STATE: 'voice:sttState',
+  /** Renderer -> main: the mic is about to be used, load Whisper now */
+  VOICE_WARM_STT: 'voice:warmStt',
   ARROW_KEYS_GET: 'shortcuts:getArrowKeys',
   ARROW_KEYS_SET: 'shortcuts:setArrowKeys',
   HOTKEYS_GET: 'shortcuts:getHotkeys',

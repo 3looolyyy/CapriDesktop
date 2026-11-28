@@ -680,6 +680,7 @@ export function registerIpcHandlers(): void {
 
   // Voice Core (Speech-to-Text and Text-to-Speech)
   ipcMain.handle(IPC_CHANNELS.VOICE_STT_STATE, () => voiceService.getSttState())
+  ipcMain.handle(IPC_CHANNELS.VOICE_WARM_STT, () => voiceService.warmStt())
   ipcMain.handle(IPC_CHANNELS.ARROW_KEYS_GET, () => consciousnessService.getArrowKeysEnabled())
   ipcMain.handle(IPC_CHANNELS.ARROW_KEYS_SET, (_event, enabled: boolean) => {
     windowManager.setArrowKeysEnabled(!!enabled)

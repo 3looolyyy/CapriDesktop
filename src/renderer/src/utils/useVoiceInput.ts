@@ -79,6 +79,8 @@ export function useVoiceInput({ onText, onError, maxMs = 120000 }: Options) {
 
   const start = useCallback(async () => {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') return
+    // Whisper loads while the user talks
+    void window.api?.voice?.warmStt?.()
     let stream: MediaStream
     try {
       stream = await openMicrophone()

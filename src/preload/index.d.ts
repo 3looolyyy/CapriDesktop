@@ -245,6 +245,7 @@ export interface IElectronAPI {
   voice: {
     transcribe: (audioData: ArrayBuffer | Uint8Array, partial?: boolean) => Promise<{ success: boolean; text?: string; error?: string }>
     sttState: () => Promise<'off' | 'loading' | 'ready' | 'failed'>
+    warmStt: () => Promise<void>
     getArrowKeys: () => Promise<boolean>
     setArrowKeys: (enabled: boolean) => Promise<boolean>
     getHotkeys: () => Promise<Hotkeys>

@@ -846,6 +846,8 @@ export const CompanionView: React.FC = () => {
       setSpeech("Hold on, I'm still thinking, choomba.", 2500)
       return
     }
+    // Whisper loads while the user talks (it isn't kept in memory when the mic goes unused)
+    void window.api?.voice?.warmStt?.()
     // The user started talking: Capri stops so the mic doesn't pick her up
     if (isScriptPlayingRef.current) window.api.companion.cancelScript()
     interruptSpeech()
@@ -1093,6 +1095,8 @@ export const CompanionView: React.FC = () => {
     })
     try {
       await listener.start()
+      // Always listening needs Whisper ready for the first phrase
+      void window.api?.voice?.warmStt?.()
       alwaysListenerRef.current = listener
       setIsAlwaysListening(true)
       try { localStorage.setItem('capri.alwaysListening', '1') } catch {}
