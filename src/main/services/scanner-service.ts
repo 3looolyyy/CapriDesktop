@@ -38,6 +38,15 @@ export class ScannerService {
   private isWatchingScreen = false
   private watchScreenTimer: NodeJS.Timeout | null = null
   private lastReactionTime = 0
+  /**
+   * Looks in a row that ended with nothing said (nothing new, too late, failed). A video or a stream
+   * changes the screen all the time, so she looked again the moment a look ended and kept the vision
+   * model busy on the GPU nonstop, mostly to skip what she saw. Each quiet look doubles the wait
+   * before the next one, up to a minute; saying something or a deliberate screen change resets it
+   */
+  private quietLooks = 0
+  private lastLookDoneAt = 0
+  private spokeThisLook = false
   private recentContext: string[] = []
   private consecutiveStaticTicks = 0
   /** Her voice is synthesizing or playing a line (reported by the companion window) */
@@ -1424,6 +1433,7 @@ Analyze the drawing, logo, emblem, symbol, or illustration inside this frame car
   public screenChanged(settleMs = 0): void {
     this.staleBefore = Date.now() + settleMs
     this.lastReactionTime = 0
+    this.quietLooks = 0
     this.lastThumb = null
     this.lastSampleBuffer = null
   }
@@ -1453,6 +1463,7 @@ Analyze the drawing, logo, emblem, symbol, or illustration inside this frame car
   private shouldLookNow(now: number): boolean {
     if (now < this.staleBefore) return false
     if (now - this.lastReactionTime < 3000) return false
+    if (this.quietLooks > 0 && now - this.lastLookDoneAt < quietLookWaitMs(this.quietLooks)) return false
     // She's answering the user: a look now runs the vision model on the same GPU as her answer
     // (a 75 s look and a 41 s answer, both late) and its line would talk over the reply
     if (agentManager.getStatus().isRunning) return false
@@ -1508,6 +1519,7 @@ Analyze the drawing, logo, emblem, symbol, or illustration inside this frame car
 
       this.consecutiveStaticTicks = 0
       this.isScanning = true
+      this.spokeThisLook = false
 
       windowManager.broadcast(IPC_CHANNELS.SCANNER_EVENT, {
         type: 'scanning',
@@ -1671,6 +1683,7 @@ Be specific and direct.`
         return
       }
       this.lastReactionCapturedAt = capturedAt
+      this.spokeThisLook = true
 
       this.lastReactionTime = Date.now()
       // What she said last, so the next reaction is about something new (the summary is always generic)
@@ -1720,6 +1733,10 @@ Be specific and direct.`
       this.watchTickBusy = false
       const wasLooking = this.isScanning
       this.isScanning = false
+      if (wasLooking) {
+        this.lastLookDoneAt = Date.now()
+        this.quietLooks = this.spokeThisLook ? 0 : Math.min(this.quietLooks + 1, 8)
+      }
       if (wasLooking && this.isWatchingScreen) {
         this.broadcastStatus()
       }
@@ -2002,6 +2019,11 @@ REACTION RULES:
     const summary = isEs ? 'Actividad en pantalla' : 'Screen activity'
     return { summary, reaction: clean }
   }
+}
+
+/** How long she waits before looking again after `quiet` looks in a row with nothing said: 8 s, 16 s, 32 s, then a minute */
+export function quietLookWaitMs(quiet: number): number {
+  return quiet <= 0 ? 0 : Math.min(60_000, 4000 * 2 ** Math.min(quiet, 4))
 }
 
 /**
