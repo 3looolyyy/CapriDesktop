@@ -82,6 +82,8 @@ const QUESTIONS = {
   'minecraft-join': ['how do I make you join my Minecraft world?', '¿cómo hago para que te unas a mi mundo de Minecraft?'],
   'minecraft-takeover': ['how do I make you take control of my Minecraft character?', '¿cómo hago para que tomes el control de mi personaje en Minecraft?'],
   'minecraft-fight-build': ['how do I make you build a house in Minecraft?', '¿cómo hago para que construyas una casa en Minecraft?'],
+  'fortnite-play': ['how do I make you play Fortnite?', '¿cómo hago para que juegues Fortnite?'],
+  'fortnite-route': ['how do I record a route?', '¿cómo hago para grabar un recorrido de cofres?'],
   'voice-engines': ['how do I change your voice?', '¿cómo cambio tu voz?'],
   backup: ['how do I export your data?', 'how can I move you to another PC?', '¿cómo exporto tus datos?', '¿cómo hago una copia de seguridad de vos?', 'how do I import your data after reinstalling?', 'comment exporter tes données ?', 'wie kann ich deine daten exportieren?']
 }

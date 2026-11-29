@@ -5,10 +5,10 @@ import { useAgentStore } from '../stores/useAgentStore'
 import { CAPABILITIES, CATEGORY_TITLES, asHelpLang, capabilityAvailable, capabilityHowTo, type CapabilityCategory } from '../../../shared/capabilities'
 import type { Hotkeys } from '../../../shared/hotkeys'
 
-const ORDER: CapabilityCategory[] = ['move', 'voice', 'screen', 'gaming', 'minecraft', 'party', 'music', 'pc', 'memory', 'create', 'app']
+const ORDER: CapabilityCategory[] = ['move', 'voice', 'screen', 'gaming', 'minecraft', 'fortnite', 'party', 'music', 'pc', 'memory', 'create', 'app']
 
 /** Trying these would leave something behind: a saved memory, another language, a match queued, Capri sent into a game */
-const NO_TRY = new Set(['memory', 'language', 'valorant', 'league', 'minecraft-join', 'minecraft-orders', 'minecraft-gather', 'minecraft-fight-build', 'minecraft-takeover'])
+const NO_TRY = new Set(['memory', 'language', 'valorant', 'league', 'minecraft-join', 'minecraft-orders', 'minecraft-gather', 'minecraft-fight-build', 'minecraft-takeover', 'fortnite-play', 'fortnite-route', 'fortnite-chests'])
 
 /** Everything Capri can do, from the same catalog she answers help questions with, with a button to try each one */
 export const HelpPanel: React.FC<{ isMac: boolean }> = ({ isMac }) => {

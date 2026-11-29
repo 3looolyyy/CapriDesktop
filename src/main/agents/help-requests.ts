@@ -159,7 +159,7 @@ const NOT_ON_THIS_SYSTEM: Record<HelpLang, string> = {
   zh: '[sad] 提醒一下：这个在当前系统上还不能用。'
 }
 
-const CATEGORY_ORDER: CapabilityCategory[] = ['move', 'voice', 'screen', 'gaming', 'minecraft', 'party', 'music', 'pc', 'memory', 'create', 'app']
+const CATEGORY_ORDER: CapabilityCategory[] = ['move', 'voice', 'screen', 'gaming', 'minecraft', 'fortnite', 'party', 'music', 'pc', 'memory', 'create', 'app']
 
 /** Her answer to a help request, in her words and the user's language */
 export function helpAnswer(request: HelpRequest, language: string, platform: string, hotkeys: Partial<Record<HotkeyAction, string>>): string {

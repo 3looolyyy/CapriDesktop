@@ -12,7 +12,7 @@ import type { HotkeyAction } from './hotkeys'
 export type HelpLang = 'en' | 'es' | 'pt' | 'fr' | 'de' | 'it' | 'ru' | 'ja' | 'ko' | 'zh'
 export const HELP_LANGS: HelpLang[] = ['en', 'es', 'pt', 'fr', 'de', 'it', 'ru', 'ja', 'ko', 'zh']
 
-export type CapabilityCategory = 'move' | 'voice' | 'screen' | 'gaming' | 'minecraft' | 'party' | 'music' | 'pc' | 'memory' | 'create' | 'app'
+export type CapabilityCategory = 'move' | 'voice' | 'screen' | 'gaming' | 'minecraft' | 'fortnite' | 'party' | 'music' | 'pc' | 'memory' | 'create' | 'app'
 
 /** How the example phrases are recognized, for the test: a phrase list in spoken-commands, or a command */
 export type CapabilityCheck = 'hold' | 'move' | 'watch' | 'stopWatch' | 'apps' | 'version'
@@ -44,6 +44,7 @@ export const CATEGORY_TITLES: Record<CapabilityCategory, Record<HelpLang, string
   screen: { en: 'Your screen', es: 'Tu pantalla', pt: 'Sua tela', fr: 'Ton écran', de: 'Dein Bildschirm', it: 'Il tuo schermo', ru: 'Твой экран', ja: '画面', ko: '화면', zh: '你的屏幕' },
   gaming: { en: 'Gaming', es: 'Gaming', pt: 'Jogos', fr: 'Jeux', de: 'Gaming', it: 'Giochi', ru: 'Игры', ja: 'ゲーム', ko: '게임', zh: '游戏' },
   minecraft: { en: 'Minecraft', es: 'Minecraft', pt: 'Minecraft', fr: 'Minecraft', de: 'Minecraft', it: 'Minecraft', ru: 'Minecraft', ja: 'マインクラフト', ko: '마인크래프트', zh: 'Minecraft' },
+  fortnite: { en: 'Fortnite', es: 'Fortnite', pt: 'Fortnite', fr: 'Fortnite', de: 'Fortnite', it: 'Fortnite', ru: 'Fortnite', ja: 'フォートナイト', ko: '포트나이트', zh: 'Fortnite' },
   party: { en: 'Watching together', es: 'Ver juntos', pt: 'Assistir juntos', fr: 'Regarder ensemble', de: 'Zusammen schauen', it: 'Guardare insieme', ru: 'Смотреть вместе', ja: '一緒に見る', ko: '같이 보기', zh: '一起看' },
   music: { en: 'Music', es: 'Música', pt: 'Música', fr: 'Musique', de: 'Musik', it: 'Musica', ru: 'Музыка', ja: '音楽', ko: '음악', zh: '音乐' },
   pc: { en: 'Your PC', es: 'Tu PC', pt: 'Seu PC', fr: 'Ton PC', de: 'Dein PC', it: 'Il tuo PC', ru: 'Твой ПК', ja: 'PC操作', ko: 'PC', zh: '你的电脑' },
@@ -729,6 +730,80 @@ export const CAPABILITIES: Capability[] = [
       ja: ['私の声', '設定 > TTSで声を選べるよ。Edge（無料・オンライン）、キーを使うFish AudioやElevenLabs、またはPC上で動くQwen3-TTS（プリセット話者、短い音声からのクローン、説明から作る声）。バーでGPUに収まるか見られるよ。'],
       ko: ['내 목소리', '설정 > TTS에서 내 목소리를 골라. Edge(무료, 온라인), 네 키로 쓰는 Fish Audio나 ElevenLabs, 또는 네 PC에서 돌아가는 Qwen3-TTS(기본 목소리, 짧은 녹음으로 복제, 설명으로 만드는 목소리)가 있어. 막대가 GPU에 들어가는지 보여줘.'],
       zh: ['我的声音', '在设置 > TTS里选择我的声音：Edge（免费、在线）、用你的密钥的Fish Audio或ElevenLabs，或者在你自己电脑上运行的Qwen3-TTS（预设声音、用短音频克隆、按描述设计声音）。那里的进度条会显示显存是否够用。']
+    }
+  },
+  {
+    id: 'fortnite-play',
+    category: 'fortnite',
+    platforms: ['win32'],
+    say: {
+      en: ['play Fortnite', 'stop playing Fortnite'], es: ['jugá Fortnite', 'dejá de jugar Fortnite'], pt: ['joga Fortnite', 'para de jogar Fortnite'],
+      fr: ['joue à Fortnite', 'arrête de jouer à Fortnite'], de: ['spiel Fortnite', 'hör auf, Fortnite zu spielen'], it: ['gioca a Fortnite', 'smetti di giocare a Fortnite'],
+      ru: ['поиграй в Fortnite', 'хватит играть в Fortnite'], ja: ['Fortniteをプレイして', 'Fortniteをやめて'], ko: ['포트나이트 해줘', '포트나이트 그만해'], zh: ['玩Fortnite', '别玩Fortnite了']
+    },
+    keywords: ['play fortnite', 'juegues fortnite', 'jugar fortnite', 'fortnite solo', 'fortnite on your own', 'farm chests', 'farmear cofres'],
+    generic: ['fortnite', 'fornite', 'chests', 'cofres', 'pirate token', 'token pirata'],
+    text: {
+      en: ['Let me play Fortnite', 'With Fortnite open in the lobby, say {say}: I find a match, land where your recorded route starts, run it opening chests, leave and go again, counting every chest. Press F8 or say {say2} to take your keyboard and mouse back. It plays for real on your account, so the game\'s rules about bots apply.'],
+      es: ['Jugar Fortnite por vos', 'Con Fortnite abierto en el lobby, decí {say}: busco partida, caigo donde empieza tu recorrido grabado, lo hago abriendo cofres, salgo y vuelvo a entrar, contando cada cofre. Apretá F8 o decí {say2} para recuperar el teclado y el mouse. Juega de verdad en tu cuenta, así que corren las reglas del juego sobre bots.'],
+      pt: ['Jogar Fortnite por você', 'Com o Fortnite aberto no lobby, diga {say}: eu procuro partida, caio onde começa sua rota gravada, faço ela abrindo baús, saio e entro de novo, contando cada baú. Aperte F8 ou diga {say2} para pegar o teclado e o mouse de volta. Joga de verdade na sua conta, então valem as regras do jogo sobre bots.'],
+      fr: ['Jouer à Fortnite à ta place', 'Avec Fortnite ouvert dans le salon, dis {say} : je cherche une partie, j\'atterris au début de ton parcours enregistré, je le fais en ouvrant les coffres, je quitte et je recommence, en comptant chaque coffre. Appuie sur F8 ou dis {say2} pour reprendre ton clavier et ta souris. Je joue vraiment sur ton compte, donc les règles du jeu sur les bots s\'appliquent.'],
+      de: ['Fortnite für dich spielen', 'Mit Fortnite offen in der Lobby sag {say}: Ich suche ein Match, lande am Start deiner aufgenommenen Route, laufe sie ab und öffne Truhen, verlasse das Match und fange von vorn an, und zähle jede Truhe. Drück F8 oder sag {say2}, um Tastatur und Maus zurückzubekommen. Ich spiele wirklich auf deinem Konto, also gelten die Regeln des Spiels zu Bots.'],
+      it: ['Giocare a Fortnite per te', 'Con Fortnite aperto nella lobby, di\' {say}: cerco una partita, atterro dove inizia il tuo percorso registrato, lo faccio aprendo i forzieri, esco e ricomincio, contando ogni forziere. Premi F8 o di\' {say2} per riprendere tastiera e mouse. Gioco davvero sul tuo account, quindi valgono le regole del gioco sui bot.'],
+      ru: ['Играть в Fortnite за тебя', 'Когда Fortnite открыт в лобби, скажи {say}: я найду матч, приземлюсь в начале твоего записанного маршрута, пройду его, открывая сундуки, выйду и начну снова, считая каждый сундук. Нажми F8 или скажи {say2}, чтобы вернуть клавиатуру и мышь. Я играю по-настоящему на твоём аккаунте, так что действуют правила игры о ботах.'],
+      ja: ['代わりにFortniteをプレイ', 'Fortniteをロビーで開いて{say}と言えば、マッチを探して、録画したルートの始まりに降りて、宝箱を開けながら回って、抜けてまた入るよ。宝箱は全部数えるね。F8を押すか{say2}と言えばキーボードとマウスを返すよ。本当にあなたのアカウントでプレイするから、ゲームのボットに関するルールが適用されるよ。'],
+      ko: ['대신 포트나이트 하기', '포트나이트를 로비에 켜 두고 {say}라고 하면 매치를 찾고, 녹화한 루트 시작점에 내려서 상자를 열며 돌고, 나왔다가 다시 들어가. 상자는 전부 세어 줄게. F8을 누르거나 {say2}라고 하면 키보드와 마우스를 돌려줘. 네 계정으로 진짜 플레이하니까 게임의 봇 관련 규칙이 적용돼.'],
+      zh: ['替你玩Fortnite', '在大厅打开Fortnite后说{say}：我会找比赛，降落在你录制的路线起点，一路开宝箱，退出再重新开始，每个宝箱都会计数。按F8或说{say2}就能拿回键盘和鼠标。我会在你的账号上真实游玩，所以游戏关于机器人的规则同样适用。']
+    }
+  },
+  {
+    id: 'fortnite-route',
+    category: 'fortnite',
+    platforms: ['win32'],
+    say: {
+      en: ['record a route at Brutal Bastion', 'which routes do you have?'], es: ['grabá un recorrido en Brutal Bastion', '¿qué recorridos tenés?'],
+      pt: ['grava uma rota em Brutal Bastion', 'quais rotas você tem?'], fr: ['enregistre un parcours à Brutal Bastion', 'quels parcours as-tu ?'],
+      de: ['nimm eine Route bei Brutal Bastion auf', 'welche Routen hast du?'], it: ['registra un percorso a Brutal Bastion', 'quali percorsi hai?'],
+      ru: ['запиши маршрут в Brutal Bastion', 'какие у тебя маршруты?'], ja: ['Brutal Bastionでルートを録画して', 'どのルートがある？'],
+      ko: ['Brutal Bastion에서 루트 녹화해줘', '어떤 루트 있어?'], zh: ['在Brutal Bastion录一条路线', '你有哪些路线？']
+    },
+    keywords: ['record a route', 'grabar un recorrido', 'grabá un recorrido', 'chest route', 'recorrido de cofres', 'route starts here', 'recorrido empieza'],
+    generic: ['fortnite', 'route', 'recorrido', 'f9'],
+    text: {
+      en: ['Teach me a chest route', 'Say {say}. In the match, put the map marker where your route starts, stand on it until it reads 0 m, face where you begin and press F9; then run your route opening the chests and press F9 again when you\'re done. "The route starts here" saves the direction you face. {say2} lists the ones I know.'],
+      es: ['Enseñarme un recorrido de cofres', 'Decí {say}. En la partida, poné el marcador del mapa donde empieza tu recorrido, parate encima hasta que marque 0 m, mirá para donde arrancás y apretá F9; después hacé tu recorrido abriendo los cofres y apretá F9 de nuevo al terminar. "El recorrido empieza acá" guarda hacia dónde mirás. {say2} te dice cuáles sé.'],
+      pt: ['Me ensinar uma rota de baús', 'Diga {say}. Na partida, coloque o marcador do mapa onde sua rota começa, fique em cima até marcar 0 m, olhe para onde você começa e aperte F9; depois faça sua rota abrindo os baús e aperte F9 de novo no fim. {say2} mostra as que eu conheço.'],
+      fr: ['M\'apprendre un parcours de coffres', 'Dis {say}. Dans la partie, place le marqueur de la carte au début de ton parcours, reste dessus jusqu\'à 0 m, regarde dans la direction de départ et appuie sur F9 ; fais ensuite ton parcours en ouvrant les coffres et appuie de nouveau sur F9 à la fin. {say2} liste ceux que je connais.'],
+      de: ['Mir eine Truhen-Route beibringen', 'Sag {say}. Setz im Match die Kartenmarkierung an den Start deiner Route, stell dich darauf, bis 0 m angezeigt wird, schau in die Startrichtung und drück F9; lauf dann deine Route, öffne die Truhen und drück am Ende noch einmal F9. {say2} zeigt die, die ich kenne.'],
+      it: ['Insegnarmi un percorso di forzieri', 'Di\' {say}. In partita metti il segnalino della mappa dove inizia il tuo percorso, stacci sopra finché segna 0 m, guarda dove parti e premi F9; poi fai il percorso aprendo i forzieri e premi di nuovo F9 alla fine. {say2} elenca quelli che conosco.'],
+      ru: ['Научить меня маршруту по сундукам', 'Скажи {say}. В матче поставь метку на карте в начале маршрута, встань на неё, пока не будет 0 м, посмотри туда, откуда начинаешь, и нажми F9; потом пройди маршрут, открывая сундуки, и в конце снова нажми F9. {say2} покажет, какие маршруты я знаю.'],
+      ja: ['宝箱ルートを教える', '{say}と言ってね。マッチの中でルートの始まりにマップのマーカーを置いて、0 mになるまで上に立って、始める方向を向いてF9を押してね。宝箱を開けながらルートを回って、終わったらもう一度F9。{say2}で知っているルートを教えるよ。'],
+      ko: ['상자 루트 가르쳐주기', '{say}라고 말해. 매치에서 루트 시작점에 지도 마커를 찍고, 0 m가 될 때까지 그 위에 서서, 시작 방향을 보고 F9를 눌러. 그다음 상자를 열면서 루트를 돌고 끝나면 F9를 다시 눌러. {say2}라고 하면 내가 아는 루트를 알려줘.'],
+      zh: ['教我一条宝箱路线', '说{say}。在比赛里把地图标记放在路线起点，站在上面直到显示0 m，面向起始方向按F9；然后边开宝箱边走完路线，结束时再按一次F9。说{say2}我会列出我知道的路线。']
+    }
+  },
+  {
+    id: 'fortnite-chests',
+    category: 'fortnite',
+    platforms: ['win32'],
+    say: {
+      en: ['count my chests', 'how many chests?'], es: ['contá mis cofres', '¿cuántos cofres llevás?'], pt: ['conta meus baús', 'quantos baús?'],
+      fr: ['compte mes coffres', 'combien de coffres ?'], de: ['zähl meine Truhen', 'wie viele Truhen?'], it: ['conta i miei forzieri', 'quanti forzieri?'],
+      ru: ['считай мои сундуки', 'сколько сундуков?'], ja: ['宝箱を数えて', '宝箱はいくつ？'], ko: ['상자 세어줘', '상자 몇 개야?'], zh: ['数我的宝箱', '多少个宝箱了？']
+    },
+    keywords: ['count my chests', 'conta mis cofres', 'cuantos cofres', 'how many chests', 'chest counter', 'contador de cofres'],
+    generic: ['fortnite', 'chests', 'cofres', 'counter', 'contador'],
+    text: {
+      en: ['Count your chests', 'Playing yourself, say {say} and I count every chest you open; ask {say2} any time. "Add a chest", "subtract a chest" and "reset the chest counter" fix the count, and "stop counting" ends it.'],
+      es: ['Contar tus cofres', 'Jugando vos, decí {say} y cuento cada cofre que abras; preguntame {say2} cuando quieras. "Sumá un cofre", "restá un cofre" y "reiniciá el contador" corrigen la cuenta, y "dejá de contar" la termina.'],
+      pt: ['Contar seus baús', 'Jogando você mesmo, diga {say} e eu conto cada baú que você abrir; pergunte {say2} quando quiser. "Add a chest", "subtract a chest" e "reset the chest counter" corrigem a conta, e "stop counting" encerra.'],
+      fr: ['Compter tes coffres', 'Quand tu joues toi-même, dis {say} et je compte chaque coffre que tu ouvres ; demande {say2} quand tu veux. "Add a chest", "subtract a chest" et "reset the chest counter" corrigent le compte, et "stop counting" l\'arrête.'],
+      de: ['Deine Truhen zählen', 'Wenn du selbst spielst, sag {say} und ich zähle jede Truhe, die du öffnest; frag jederzeit {say2}. "Add a chest", "subtract a chest" und "reset the chest counter" korrigieren die Zahl, "stop counting" beendet es.'],
+      it: ['Contare i tuoi forzieri', 'Mentre giochi tu, di\' {say} e conto ogni forziere che apri; chiedi {say2} quando vuoi. "Add a chest", "subtract a chest" e "reset the chest counter" correggono il conto, e "stop counting" lo ferma.'],
+      ru: ['Считать твои сундуки', 'Когда играешь сам, скажи {say}, и я посчитаю каждый открытый сундук; спрашивай {say2} в любой момент. «Add a chest», «subtract a chest» и «reset the chest counter» правят счёт, а «stop counting» его останавливает.'],
+      ja: ['宝箱を数える', '自分でプレイするときに{say}と言えば、開けた宝箱を全部数えるよ。いつでも{say2}と聞いてね。「Add a chest」「subtract a chest」「reset the chest counter」で数を直せて、「stop counting」で終わるよ。'],
+      ko: ['상자 세기', '네가 직접 할 때 {say}라고 하면 여는 상자를 전부 셀게. 언제든 {say2}라고 물어봐. "Add a chest", "subtract a chest", "reset the chest counter"로 숫자를 고치고 "stop counting"으로 끝내.'],
+      zh: ['数你的宝箱', '你自己玩的时候说{say}，我会数你打开的每个宝箱；随时问{say2}。"Add a chest"、"subtract a chest"和"reset the chest counter"可以修正数量，"stop counting"结束计数。']
     }
   },
   {
