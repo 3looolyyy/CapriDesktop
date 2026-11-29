@@ -26,3 +26,7 @@ export class BrowserWindow extends EventEmitter {
 export const nativeImage = {
   createFromBuffer: () => ({ getSize: () => ({ width: 0, height: 0 }) }),
 }
+
+// The Fortnite bot reads the primary display when it loads (agent-manager imports it)
+const testDisplay = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 }, scaleFactor: 1 }
+export const screen = { getPrimaryDisplay: () => testDisplay, getAllDisplays: () => [testDisplay], getDisplayNearestPoint: () => testDisplay, getCursorScreenPoint: () => ({ x: 0, y: 0 }) }

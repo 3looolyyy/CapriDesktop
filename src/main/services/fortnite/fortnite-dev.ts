@@ -75,4 +75,7 @@ export function startFortniteDevRoute(): void {
   })
   server.on('error', (err) => console.warn('[Fortnite] Dev route not started:', err.message))
   server.listen(PORT, '127.0.0.1', () => console.log(`[Fortnite] Dev route on http://127.0.0.1:${PORT}`))
+  // A dev aid only: it must never be what keeps the process alive (tests, quitting)
+  server.unref()
+  server.on('error', (err) => console.warn('[Fortnite] Dev route unavailable:', err.message))
 }
