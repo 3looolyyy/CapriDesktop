@@ -12,6 +12,7 @@ import { transcribeInCloud } from './cloud-stt'
 import { consciousnessService } from './consciousness-service'
 import { effectiveQwenSize, normalizeQwenConfig, type QwenTtsConfig } from '../../shared/qwen-tts'
 import { ollamaService } from './ollama-service'
+import { IPC_CHANNELS } from '../ipc/channels'
 function loadEnv(): void {
   const envCandidates = [envFilePath()]
   for (const envPath of envCandidates) {
@@ -100,6 +101,31 @@ export class VoiceService {
       VoiceService.instance = new VoiceService()
     }
     return VoiceService.instance
+  }
+
+  /**
+   * Fish Audio or ElevenLabs refused the saved key (401/403): she speaks with the Edge voice instead,
+   * and before this nothing said why. Said once per session, with the voice that does work.
+   */
+  private keyRejectionSaid = false
+  private warnIfKeyRejected(output: string): void {
+    if (this.keyRejectionSaid) return
+    const rejected = /(Fish Audio|ElevenLabs)[^\n]*HTTP Error (401|403)/i.exec(output)
+    if (!rejected) return
+    this.keyRejectionSaid = true
+    const provider = rejected[1]
+    console.warn(`[VoiceService] ${provider} refused the saved API key (HTTP ${rejected[2]}): using the Edge voice until it's fixed`)
+    const es = consciousnessService.getPreferredLanguage() === 'es'
+    const text = es
+      ? `[worried] ${provider} rechazó tu clave, así que te hablo con la voz de Edge. Revisala en Configuración > TTS, choomba.`
+      : `[worried] ${provider} refused your key, so I'm talking with the Edge voice. Check it in Settings > TTS, choomba.`
+    // After the line that just failed has been said
+    setTimeout(() => {
+      try {
+        const { BrowserWindow } = require('electron')
+        BrowserWindow.getAllWindows().forEach((win: any) => win.webContents.send(IPC_CHANNELS.COMPANION_SPEECH_CHANGED, { text, durationMs: 8000, speakVoice: true }))
+      } catch {}
+    }, 6000)
   }
 
   public stopServer(): void {
@@ -753,6 +779,7 @@ export class VoiceService {
   
               if (isFallback) {
                 console.warn(`[VoiceService] Provider failed, Edge-TTS fallback used (not cached): "${cleanText}"`)
+                this.warnIfKeyRejected(`${stdout}\n${stderr}`)
               } else if (!opts.fresh) {
                 // Store in fast memory cache (limit to 400 phrases)
                 if (this.audioCache.size >= 400) {
