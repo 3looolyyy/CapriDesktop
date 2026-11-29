@@ -11,6 +11,10 @@ on:
       tag:
         description: Release tag to build and attach to (for example v1.0.7)
         required: true
+      ref:
+        description: Commit or branch to build (empty means the tag itself)
+        required: false
+        default: ''
       only:
         description: Build just one system
         type: choice
@@ -22,6 +26,8 @@ permissions:
 
 env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  # Usually the tag; a fix can be built from a later commit and attached to the same release
+  SOURCE: ${{ inputs.ref || github.event.release.tag_name || inputs.tag }}
 
 jobs:
   linux:
@@ -32,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SOURCE }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.SOURCE }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
