@@ -578,6 +578,28 @@ export const CAPABILITIES: Capability[] = [
     }
   },
   {
+    id: 'minecraft-mod',
+    category: 'minecraft',
+    say: {},
+    keywords: [
+      'minecraft mod', 'install the mod', 'install your mod', 'the mod for minecraft', 'capri craft', 'mod de minecraft', 'instalar el mod', 'instalo el mod', 'instalar tu mod', 'el mod para minecraft',
+      'mod do minecraft', 'instalar o mod', 'mod minecraft', 'installer le mod', 'minecraft-mod', 'mod installieren', 'mod di minecraft', 'installare la mod', 'мод minecraft', 'установить мод', 'マインクラフトのmod', 'modを入れ', '마인크래프트 모드', '모드 설치', '我的世界模组', '安装模组'
+    ],
+    generic: ['mod', 'fabric', 'baritone'],
+    text: {
+      en: ['Install the Minecraft mod', 'To join your world I need the Capri Craft mod for Minecraft Java 26.3. Open Settings > Help and, in the Minecraft section, press "Install Minecraft mod": it sets up Fabric, Fabric API, Baritone and my mod in a "Capri Craft" profile with its own folder (open the Minecraft launcher once before). Then pick that profile in the launcher, play, and ask me to join.'],
+      es: ['Instalar el mod de Minecraft', 'Para entrar a tu mundo necesito el mod Capri Craft para Minecraft Java 26.3. Abrí Configuración > Ayuda y, en la sección Minecraft, apretá "Instalar mod de Minecraft": pone Fabric, Fabric API, Baritone y mi mod en un perfil "Capri Craft" con su propia carpeta (antes abrí el launcher de Minecraft una vez). Después elegí ese perfil en el launcher, jugá y pedime que me una.'],
+      pt: ['Instalar o mod do Minecraft', 'Para entrar no seu mundo eu preciso do mod Capri Craft para Minecraft Java 26.3. Abra Configurações > Ajuda e, na seção Minecraft, aperte "Instalar mod do Minecraft": ele coloca Fabric, Fabric API, Baritone e meu mod num perfil "Capri Craft" com pasta própria (abra o launcher do Minecraft uma vez antes). Depois escolha esse perfil no launcher, jogue e me peça para entrar.'],
+      fr: ['Installer le mod Minecraft', 'Pour rejoindre ton monde, il me faut le mod Capri Craft pour Minecraft Java 26.3. Ouvre Paramètres > Aide et, dans la section Minecraft, appuie sur "Installer le mod Minecraft" : il installe Fabric, Fabric API, Baritone et mon mod dans un profil "Capri Craft" avec son propre dossier (ouvre le launcher Minecraft une fois avant). Choisis ensuite ce profil dans le launcher, joue et demande-moi de te rejoindre.'],
+      de: ['Die Minecraft-Mod installieren', 'Um in deine Welt zu kommen, brauche ich die Capri-Craft-Mod für Minecraft Java 26.3. Öffne Einstellungen > Hilfe und drück im Abschnitt Minecraft auf "Minecraft-Mod installieren": Sie richtet Fabric, Fabric API, Baritone und meine Mod in einem Profil "Capri Craft" mit eigenem Ordner ein (öffne vorher einmal den Minecraft-Launcher). Wähle dann dieses Profil im Launcher, spiel und bitte mich, beizutreten.'],
+      it: ['Installare la mod di Minecraft', 'Per entrare nel tuo mondo mi serve la mod Capri Craft per Minecraft Java 26.3. Apri Impostazioni > Guida e, nella sezione Minecraft, premi "Installa mod di Minecraft": mette Fabric, Fabric API, Baritone e la mia mod in un profilo "Capri Craft" con una sua cartella (prima apri una volta il launcher di Minecraft). Poi scegli quel profilo nel launcher, gioca e chiedimi di entrare.'],
+      ru: ['Установить мод Minecraft', 'Чтобы зайти в твой мир, мне нужен мод Capri Craft для Minecraft Java 26.3. Открой Настройки > Справка и в разделе Minecraft нажми «Установить мод Minecraft»: он поставит Fabric, Fabric API, Baritone и мой мод в профиль «Capri Craft» с отдельной папкой (перед этим один раз открой лаунчер Minecraft). Потом выбери этот профиль в лаунчере, играй и попроси меня зайти.'],
+      ja: ['Minecraft MODを入れる', 'あなたの世界に入るには、Minecraft Java 26.3用のCapri Craft MODが必要だよ。設定 > ヘルプのMinecraftの欄で「Minecraft MODをインストール」を押すと、Fabric、Fabric API、Baritone、私のMODを専用フォルダの「Capri Craft」プロファイルに入れるよ（先にMinecraftランチャーを一度開いてね）。それからランチャーでそのプロファイルを選んで遊んで、来てって頼んでね。'],
+      ko: ['마인크래프트 모드 설치하기', '네 월드에 들어가려면 마인크래프트 자바 26.3용 Capri Craft 모드가 필요해. 설정 > 도움말의 마인크래프트 항목에서 "마인크래프트 모드 설치"를 누르면 Fabric, Fabric API, Baritone, 내 모드를 전용 폴더가 있는 "Capri Craft" 프로필에 넣어 줘 (먼저 마인크래프트 런처를 한 번 열어 둬). 그다음 런처에서 그 프로필을 골라 플레이하고 들어오라고 말해 줘.'],
+      zh: ['安装 Minecraft 模组', '要进入你的世界，我需要 Minecraft Java 26.3 的 Capri Craft 模组。打开设置 > 帮助，在 Minecraft 栏里点"安装 Minecraft 模组"：它会把 Fabric、Fabric API、Baritone 和我的模组装进一个有独立文件夹的 "Capri Craft" 配置（先打开一次 Minecraft 启动器）。然后在启动器里选这个配置开始游戏，再叫我加入。']
+    }
+  },
+  {
     id: 'minecraft-join',
     category: 'minecraft',
     say: {

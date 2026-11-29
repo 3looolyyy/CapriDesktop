@@ -57,9 +57,9 @@ const HELP_ALONE = list(['help', 'help me', 'ayuda', 'ayudame', 'ajuda', 'aide',
 /** "How do I...": a question about using something */
 const HOW = list([
   'how do i', 'how can i', 'how to', 'how do you', 'how does', 'how should i', 'how do we', 'what do i say', 'what should i say', 'what do i have to say', 'is there a way to', 'how do i make you', 'how can i make you', 'what do i press',
-  'como hago', 'como puedo', 'como se', 'como activo', 'como desactivo', 'como prendo', 'como apago', 'como pongo', 'como cambio', 'como te hago', 'como te', 'como funciona', 'que tengo que decir', 'que te tengo que decir', 'que digo para', 'que tecla', 'como hacer', 'como exporto', 'como importo', 'como exportar', 'como importar', 'como respaldo',
+  'como hago', 'como puedo', 'como se', 'como activo', 'como desactivo', 'como prendo', 'como apago', 'como pongo', 'como cambio', 'como te hago', 'como te', 'como funciona', 'que tengo que decir', 'que te tengo que decir', 'que digo para', 'que tecla', 'como hacer', 'como instalo', 'como instalar', 'como exporto', 'como importo', 'como exportar', 'como importar', 'como respaldo',
   'como eu', 'como faco', 'como posso', 'como ativo', 'como desativo', 'o que eu digo', 'como fazer',
-  'comment je', 'comment faire', 'comment on', 'comment activer', 'comment ca marche', 'comment exporter', 'comment importer', 'comment est ce que', 'que dois je dire',
+  'comment je', 'comment faire', 'comment on', 'comment activer', 'comment ca marche', 'comment installer', 'comment exporter', 'comment importer', 'comment est ce que', 'que dois je dire',
   'wie kann ich', 'wie mache ich', 'wie bringe ich', 'wie aktiviere ich', 'wie schalte ich', 'wie funktioniert', 'was muss ich sagen',
   'come faccio', 'come posso', 'come si', 'come attivo', 'come funziona', 'cosa devo dire',
   'как мне', 'как сделать', 'как включить', 'как выключить', 'как заставить', 'как работает', 'что сказать', 'как можно',

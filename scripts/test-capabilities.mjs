@@ -79,6 +79,7 @@ const QUESTIONS = {
   'music': ['how do I play music?', '¿cómo pongo música?'],
   'bug-report': ['how do I report a bug?', '¿cómo hago un reporte de bug?'],
   'away': ['how do I hide you?', '¿cómo te escondo?'],
+  'minecraft-mod': ['how do I install the Minecraft mod?', '¿cómo instalo el mod de Minecraft?', 'how can I install your mod for Minecraft?', '¿cómo hago para instalar el mod de minecraft?'],
   'minecraft-join': ['how do I make you join my Minecraft world?', '¿cómo hago para que te unas a mi mundo de Minecraft?'],
   'minecraft-takeover': ['how do I make you take control of my Minecraft character?', '¿cómo hago para que tomes el control de mi personaje en Minecraft?'],
   'minecraft-fight-build': ['how do I make you build a house in Minecraft?', '¿cómo hago para que construyas una casa en Minecraft?'],
