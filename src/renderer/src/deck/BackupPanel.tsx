@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Archive, Download, FolderOpen, Upload } from 'lucide-react'
 import { useT, useUiLang } from '../utils/useUiLang'
 import type { BackupResult } from '../../../shared/backup'
+import { StorageCard } from './StorageCard'
 
 type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'saved'; path: string; files: number } | { kind: 'restarting' } | { kind: 'error'; text: string }
 
@@ -81,6 +82,8 @@ export const BackupPanel: React.FC = () => {
             </span>
           )}
         </div>
+
+        <StorageCard />
       </div>
     </div>
   )

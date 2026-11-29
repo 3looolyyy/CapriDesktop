@@ -265,6 +265,7 @@ export const OnboardingView: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] font-bold">{t('ob_storageTitle')}</div>
                 <div className="text-[13px] text-[var(--cp-muted)] truncate">{storage || t('ob_storageDefault')}</div>
+                <div className="text-[12px] text-[var(--cp-muted)] mt-0.5">{t('storage_what')}</div>
               </div>
               {storage && (
                 <button type="button" disabled={busy} onClick={() => chooseLocation(true)} className="cp-frame cp-btn-ghost px-3 py-1.5 text-[13px]">

@@ -624,5 +624,7 @@ export const pt: Messages = {
   mc_mod_done: "Pronto. Abra o launcher do Minecraft, escolha o perfil \"{profile}\" e jogue; depois me peça para entrar no seu mundo.",
   mc_mod_noLauncher: "Instale o launcher do Minecraft e abra uma vez primeiro.",
   mc_mod_network: "Não consegui baixar: {detail}",
-  mc_mod_write: "Não consegui gravar os arquivos: {detail}"
+  mc_mod_write: "Não consegui gravar os arquivos: {detail}",
+  storage_title: "Onde os requisitos dela ficam",
+  storage_what: "Aqui ficam o Python, o ambiente de voz dela, a audição (Whisper), o FFmpeg e os modelos do Ollama, e pesam vários GB. Escolha outra pasta ou disco para movê-los; o próprio Python vai para lá numa instalação nova."
 }

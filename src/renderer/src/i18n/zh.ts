@@ -624,5 +624,7 @@ export const zh: Messages = {
   mc_mod_done: "完成。打开 Minecraft 启动器，选择 \"{profile}\" 配置开始游戏，然后叫我加入你的世界。",
   mc_mod_noLauncher: "请先安装 Minecraft 启动器并打开一次。",
   mc_mod_network: "下载失败：{detail}",
-  mc_mod_write: "无法写入文件：{detail}"
+  mc_mod_write: "无法写入文件：{detail}",
+  storage_title: "她的依赖安装在哪里",
+  storage_what: "Python、她的语音环境、听觉（Whisper）、FFmpeg 和 Ollama 模型都在这里，有好几 GB。选择别的文件夹或磁盘就会把它们搬过去；全新安装时 Python 本身也会装在那里。"
 }

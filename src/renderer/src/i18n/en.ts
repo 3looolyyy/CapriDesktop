@@ -622,7 +622,9 @@ export const en = {
   mc_mod_done: "Done. Open the Minecraft launcher, pick the \"{profile}\" profile and play, then ask me to join your world.",
   mc_mod_noLauncher: "Install the Minecraft launcher and open it once first.",
   mc_mod_network: "I couldn't download it: {detail}",
-  mc_mod_write: "I couldn't write the files: {detail}"
+  mc_mod_write: "I couldn't write the files: {detail}",
+  storage_title: "Where her requirements are installed",
+  storage_what: "Python, her voice environment, her hearing (Whisper), FFmpeg and Ollama's models live here and weigh several GB. Pick another folder or disk to move them; Python itself goes there on a new install."
 }
 
 export type Messages = typeof en

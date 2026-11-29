@@ -624,5 +624,7 @@ export const ko: Messages = {
   mc_mod_done: "완료. 마인크래프트 런처를 열고 \"{profile}\" 프로필을 골라서 플레이한 다음, 네 월드에 들어오라고 말해 줘.",
   mc_mod_noLauncher: "먼저 마인크래프트 런처를 설치하고 한 번 열어 줘.",
   mc_mod_network: "다운로드하지 못했어: {detail}",
-  mc_mod_write: "파일을 쓰지 못했어: {detail}"
+  mc_mod_write: "파일을 쓰지 못했어: {detail}",
+  storage_title: "필요한 것들이 설치된 곳",
+  storage_what: "Python, 목소리 환경, 귀(Whisper), FFmpeg, Ollama 모델이 여기 있고 몇 GB나 돼. 다른 폴더나 드라이브를 고르면 옮겨 줄게. 새로 설치할 때는 Python 자체도 거기에 설치돼."
 }

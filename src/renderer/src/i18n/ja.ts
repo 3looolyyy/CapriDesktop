@@ -624,5 +624,7 @@ export const ja: Messages = {
   mc_mod_done: "完了。Minecraftランチャーを開いて「{profile}」プロファイルを選んでプレイしてね。それから世界に来てって頼んでね。",
   mc_mod_noLauncher: "先にMinecraftランチャーをインストールして一度開いてね。",
   mc_mod_network: "ダウンロードできなかったよ：{detail}",
-  mc_mod_write: "ファイルを書き込めなかったよ：{detail}"
+  mc_mod_write: "ファイルを書き込めなかったよ：{detail}",
+  storage_title: "必要なものの保存先",
+  storage_what: "Python、声の環境、耳（Whisper）、FFmpeg、Ollamaのモデルがここにあって、数GBあるよ。別のフォルダかドライブを選ぶと移動するよ。新しくインストールするときはPython自体もそこに入るよ。"
 }
