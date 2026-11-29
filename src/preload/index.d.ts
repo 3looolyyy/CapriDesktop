@@ -150,6 +150,7 @@ export interface IElectronAPI {
     rememberSupporter: (name: string, message: string, line: string) => Promise<string>
     warmSupporters: () => Promise<void>
     onStateChanged: (callback: (state: CompanionEmotionState) => void) => () => void
+    ready: () => void
     onSpeechChanged: (callback: (payload: { text: string; durationMs: number; speakVoice?: boolean; live?: boolean; cameo?: boolean }) => void) => () => void
     onPortal: (callback: (direction: 'out' | 'in') => void) => () => void
     onLanguageChanged: (callback: (lang: string) => void) => () => void

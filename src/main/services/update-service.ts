@@ -110,9 +110,31 @@ export function speechLang(): Lang {
 }
 
 /** Speaks a line through the companion (bubble + voice) */
-export function speak(text: string): void {
+export function speak(text: string, important = false): void {
   const durationMs = Math.min(60000, Math.max(5000, text.length * 75))
-  windowManager.broadcast(IPC_CHANNELS.COMPANION_SPEECH_CHANGED, { text: personalize(localizeLine(text, speechLang())), durationMs, speakVoice: true })
+  windowManager.broadcast(IPC_CHANNELS.COMPANION_SPEECH_CHANGED, { text: personalize(localizeLine(text, speechLang())), durationMs, speakVoice: true, important })
+}
+
+/**
+ * Her window says when it listens for lines. The patch notes used to go out 9 s after start, and the
+ * first start after an update can be slower than that (the antivirus checks every new file): the
+ * window wasn't listening yet, the notes were lost and the version was marked as announced anyway.
+ */
+let companionReady = false
+const readyWaiters: Array<() => void> = []
+export function markCompanionReady(): void {
+  companionReady = true
+  readyWaiters.splice(0).forEach((resolve) => resolve())
+}
+function whenCompanionReady(timeoutMs: number): Promise<boolean> {
+  if (companionReady) return Promise.resolve(true)
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+    readyWaiters.push(() => {
+      clearTimeout(timer)
+      resolve(true)
+    })
+  })
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -133,13 +155,17 @@ class UpdateService {
       return
     }
 
+    // Once her window listens, and a moment more so her first words on screen come first
+    const ready = await whenCompanionReady(90000)
+    if (!ready) console.warn('[UpdateService] Her window never said it was ready: reading the patch notes anyway')
+    await wait(3000)
     const lang = speechLang()
     const skipped = scriptVersions().filter((v) => compareVersions(v, last) > 0 && compareVersions(v, current) <= 0)
     console.log(`[UpdateService] updated ${last} -> ${current}, patch scripts: ${skipped.join(', ') || 'none'}`)
     for (const v of skipped) {
       const script = readPatchScript(v, lang)
       if (!script) continue
-      speak(script)
+      speak(script, true)
       await wait(speakTime(script))
     }
     // Only now: closing her in the middle shouldn't lose the notes for good

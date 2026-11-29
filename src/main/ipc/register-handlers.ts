@@ -9,6 +9,7 @@ import { setupService, SetupStep } from '../services/setup-service'
 import { supporterReaction, warmSupporterModel } from '../services/supporter-reaction'
 import * as os from 'os'
 import { getUserName } from '../services/user-profile'
+import { markCompanionReady } from '../services/update-service'
 import { ipcMain, dialog, BrowserWindow, shell, Menu } from 'electron'
 import fs from 'fs'
 import path from 'path'
@@ -681,6 +682,7 @@ export function registerIpcHandlers(): void {
   // Voice Core (Speech-to-Text and Text-to-Speech)
   ipcMain.handle(IPC_CHANNELS.VOICE_STT_STATE, () => voiceService.getSttState())
   ipcMain.handle(IPC_CHANNELS.VOICE_WARM_STT, () => voiceService.warmStt())
+  ipcMain.on(IPC_CHANNELS.COMPANION_READY, () => markCompanionReady())
   ipcMain.handle(IPC_CHANNELS.ARROW_KEYS_GET, () => consciousnessService.getArrowKeysEnabled())
   ipcMain.handle(IPC_CHANNELS.ARROW_KEYS_SET, (_event, enabled: boolean) => {
     windowManager.setArrowKeysEnabled(!!enabled)

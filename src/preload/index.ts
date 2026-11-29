@@ -258,6 +258,9 @@ const api = {
       }
     },
 
+    /** Her window is listening for lines: whatever waited for it (the patch notes) can be said */
+    ready: (): void => ipcRenderer.send(IPC_CHANNELS.COMPANION_READY),
+
     onSpeechChanged: (
       callback: (payload: { text: string; durationMs: number; speakVoice?: boolean; live?: boolean }) => void
     ): (() => void) => {

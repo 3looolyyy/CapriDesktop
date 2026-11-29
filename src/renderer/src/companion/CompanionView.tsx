@@ -1252,7 +1252,7 @@ export const CompanionView: React.FC = () => {
       finishCameo()
     }
 
-    const unsubSpeech = window.api.companion.onSpeechChanged(({ text, durationMs, speakVoice, live, cameo, hold, release }: any) => {
+    const unsubSpeech = window.api.companion.onSpeechChanged(({ text, durationMs, speakVoice, live, cameo, hold, release, important }: any) => {
       if (isScriptPlayingRef.current) return
       // Asked for on purpose (a supporter's name clicked in Settings): said even with the Deck open,
       // with her visible in her talking form, and she goes back once she's done
@@ -1289,6 +1289,11 @@ export const CompanionView: React.FC = () => {
           }
           finishCameo()
         })()
+        return
+      }
+      // The patch notes and the like: never dropped as background chatter, said after what she's saying
+      if (important && speakVoice && !isDeckOpenRef.current && !isVoiceMutedRef.current) {
+        speakWithCapriVoice(text)
         return
       }
       // A reaction to the screen is only worth saying right away: behind another line it's about
@@ -1337,6 +1342,10 @@ export const CompanionView: React.FC = () => {
     })
 
     // Listen to agent events (chat streaming and tool execution)
+    // Listening now: main was waiting for this to read the patch notes (a fixed delay lost them when
+    // the first start after an update was slow)
+    window.api.companion.ready?.()
+
     const unsubAgent = window.api.agent.onEvent((event) => {
       switch (event.type) {
         case 'session.started':

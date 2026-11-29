@@ -148,9 +148,8 @@ if (!gotTheLock) {
     if (!isMac) cyberpunkAdapter.installCetMod()
 
     // First run after an update: Capri reads the patch scripts (scripts-capri/) once she's on screen
-    setTimeout(() => {
-      updateService.announcePatchNotesIfUpdated().catch((err) => console.warn('[UpdateService] patch notes failed:', err))
-    }, 9000)
+    // (it waits until her window says it listens for lines)
+    updateService.announcePatchNotesIfUpdated().catch((err) => console.warn('[UpdateService] patch notes failed:', err))
 
     // Start background proactive system observer (RAM alerts, game detection like League of Legends, etc.)
     systemObserver.start()
