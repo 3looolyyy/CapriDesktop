@@ -11,6 +11,11 @@ on:
       tag:
         description: Release tag to build and attach to (for example v1.0.7)
         required: true
+      only:
+        description: Build just one system
+        type: choice
+        options: [both, linux, macos]
+        default: both
 
 permissions:
   contents: write
@@ -21,6 +26,7 @@ env:
 jobs:
   linux:
     name: Linux (.deb, .tar.gz)
+    if: ${{ github.event_name == 'release' || inputs.only != 'macos' }}
     # 22.04: an older glibc, so the build runs on more distributions
     runs-on: ubuntu-22.04
     steps:
@@ -41,7 +47,9 @@ jobs:
 
   macos:
     name: macOS (.dmg, Apple Silicon)
-    runs-on: macos-14
+    if: ${{ github.event_name == 'release' || inputs.only != 'linux' }}
+    # Apple Silicon. A pinned image (macos-14) stopped getting runners and the job was cancelled
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
