@@ -84,6 +84,8 @@ export class AgentManager extends EventEmitter {
 
     // Broadcast agent event to Dev Deck and Companion
     windowManager.broadcast(IPC_CHANNELS.AGENT_EVENT, event)
+    // And to the main-process services that follow a prompt (a task sent from the phone)
+    this.emit('agent-event', event)
 
     // In Editor mode, check if task is finished and if user switched away to another app
     if (this.activePromptSource === 'editor') {

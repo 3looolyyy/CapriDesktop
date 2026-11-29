@@ -281,6 +281,44 @@ export class WindowManager {
     roamingManager.resume()
   }
 
+  /** How she was when the phone sent her here: she goes back to that when the task is done */
+  private phoneVisit: { wasAway: boolean; inDeck: boolean } | null = null
+
+  /**
+   * Capri Mobile sent her here to do something: she glitches onto the desktop (out of being away or
+   * hidden behind the Deck too). In Minecraft she stays in the game and just does it
+   */
+  public phoneVisitStart(): void {
+    const win = this.companionWin
+    if (this.phoneVisit || !win || win.isDestroyed() || this.inMinecraft) return
+    this.phoneVisit = { wasAway: this.isAway(), inDeck: this.isDeckVisible() }
+    if (this.phoneVisit.wasAway) this.setAway(false)
+    else if (this.phoneVisit.inDeck) this.showCompanionCameo()
+    else {
+      win.showInactive()
+      win.setAlwaysOnTop(true, 'screen-saver', 1)
+      win.moveTop()
+    }
+    this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'in')
+  }
+
+  /** Task done: if she wasn't on the desktop before, she glitches back out to the phone */
+  public async phoneVisitEnd(): Promise<void> {
+    const visit = this.phoneVisit
+    this.phoneVisit = null
+    const win = this.companionWin
+    if (!visit || !win || win.isDestroyed()) return
+    // She was already here: she stays
+    if (!visit.wasAway && !visit.inDeck) return
+    this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'out')
+    await new Promise((r) => setTimeout(r, 1100))
+    if (win.isDestroyed()) return
+    if (visit.wasAway) this.setAway(true)
+    else this.endCompanionCameo()
+    // Hidden now: her window drops the vanished look so she's there the next time it shows
+    this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'clear')
+  }
+
   /** Started while away: the first time something shows her window it goes back to hidden */
   private keepHiddenAtStart = (): void => {
     if (this.isAway()) this.companionWin?.hide()

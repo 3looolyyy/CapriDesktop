@@ -98,6 +98,11 @@ export const CompanionView: React.FC = () => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const unsub = window.api.companion.onPortal((direction) => {
       if (timer) clearTimeout(timer)
+      // Her window is hidden already: no effect, she's just whole again for the next time it shows
+      if (direction === 'clear') {
+        setPortal(null)
+        return
+      }
       setPortal(direction)
       playMultiGlitchSound(direction === 'out' ? 6 : 4, direction === 'out' ? 140 : 160)
       // Gone stays gone (the window hides); back clears once she's fully there

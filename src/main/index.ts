@@ -28,6 +28,7 @@ import { closeAiAppSessions } from './services/ai-apps'
 import { closeScreenWorker } from './services/screen-worker'
 import { closeSystemWorker } from './services/system-worker'
 import { applyPendingImport, registerBackupHandlers } from './services/data-backup'
+import { phoneLinkService } from './services/phone-link/phone-link-service'
 // Last, so the modules above load in the order they always did
 import { captureWindowLogs, registerBugReportHandlers } from './services/bug-report'
 
@@ -124,12 +125,15 @@ if (!gotTheLock) {
     registerIpcHandlers()
     registerBugReportHandlers()
     registerBackupHandlers()
+    phoneLinkService.registerHandlers()
 
     // An AI app as her brain opens now and stays open (starting it per question took 20-35s)
     warmBrainApp()
 
     // Initialize companion and deck windows
     windowManager.init()
+    // Capri Mobile's link: listens only if the user turned it on in Settings → Phone
+    phoneLinkService.init()
     startScreenComments()
 
     // Setup still pending: the wizard takes care of the voice
@@ -197,6 +201,7 @@ if (!gotTheLock) {
     gameEventBus.stop()
     systemObserver.stop()
     ollamaService.stop()
+    phoneLinkService.shutdown()
     closeAiAppSessions()
     closeScreenWorker()
     closeSystemWorker()

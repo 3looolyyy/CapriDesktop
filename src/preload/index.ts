@@ -15,6 +15,7 @@ import type { QwenTtsConfig } from '../shared/qwen-tts'
 import type { GpuBudget, QwenTtsSize, TtsProviderId } from '../shared/gpu-budget'
 import type { BugReportResult, LogLine } from '../shared/logs'
 import type { BackupResult, ModInstallResult } from '../shared/backup'
+import type { PhoneLinkStatus } from '../shared/phone-link-status'
 import {
   IPC_CHANNELS,
   CompanionEmotionState,
@@ -274,8 +275,8 @@ const api = {
       }
     },
 
-    onPortal: (callback: (direction: 'out' | 'in') => void): (() => void) => {
-      const subscription = (_event: IpcRendererEvent, direction: 'out' | 'in'): void => callback(direction)
+    onPortal: (callback: (direction: 'out' | 'in' | 'clear') => void): (() => void) => {
+      const subscription = (_event: IpcRendererEvent, direction: 'out' | 'in' | 'clear'): void => callback(direction)
       ipcRenderer.on(IPC_CHANNELS.COMPANION_PORTAL, subscription)
       return (): void => {
         ipcRenderer.removeListener(IPC_CHANNELS.COMPANION_PORTAL, subscription)
@@ -549,6 +550,22 @@ const api = {
     exportBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT, lang),
     importBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT, lang),
     showFile: (file: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.DATA_SHOW_FILE, file)
+  },
+
+  // Capri Link: pair Capri Mobile with this PC and see the paired phones
+  phoneLink: {
+    get: (): Promise<PhoneLinkStatus> => ipcRenderer.invoke(IPC_CHANNELS.PHONE_LINK_GET),
+    setEnabled: (on: boolean): Promise<PhoneLinkStatus> => ipcRenderer.invoke(IPC_CHANNELS.PHONE_LINK_ENABLE, on),
+    startPairing: (): Promise<PhoneLinkStatus> => ipcRenderer.invoke(IPC_CHANNELS.PHONE_LINK_PAIR),
+    cancelPairing: (): Promise<PhoneLinkStatus> => ipcRenderer.invoke(IPC_CHANNELS.PHONE_LINK_CANCEL),
+    unpair: (id: string): Promise<PhoneLinkStatus> => ipcRenderer.invoke(IPC_CHANNELS.PHONE_LINK_UNPAIR, id),
+    onStatus: (callback: (status: PhoneLinkStatus) => void): (() => void) => {
+      const subscription = (_event: IpcRendererEvent, status: PhoneLinkStatus): void => callback(status)
+      ipcRenderer.on(IPC_CHANNELS.PHONE_LINK_STATUS, subscription)
+      return (): void => {
+        ipcRenderer.removeListener(IPC_CHANNELS.PHONE_LINK_STATUS, subscription)
+      }
+    }
   },
 
   // Everything Capri needs in Minecraft, installed in a "Capri Craft" launcher profile

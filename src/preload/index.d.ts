@@ -13,6 +13,7 @@ import type { QwenTtsConfig } from '../shared/qwen-tts'
 import type { GpuBudget, QwenTtsSize, TtsProviderId } from '../shared/gpu-budget'
 import type { BugReportResult, LogLine } from '../shared/logs'
 import type { BackupResult, ModInstallResult } from '../shared/backup'
+import type { PhoneLinkStatus } from '../shared/phone-link-status'
 import type { HotkeyAction, HotkeyProblem, Hotkeys } from '../shared/hotkeys'
 import {
   CompanionEmotionState,
@@ -152,7 +153,7 @@ export interface IElectronAPI {
     onStateChanged: (callback: (state: CompanionEmotionState) => void) => () => void
     ready: () => void
     onSpeechChanged: (callback: (payload: { text: string; durationMs: number; speakVoice?: boolean; live?: boolean; cameo?: boolean }) => void) => () => void
-    onPortal: (callback: (direction: 'out' | 'in') => void) => () => void
+    onPortal: (callback: (direction: 'out' | 'in' | 'clear') => void) => () => void
     onLanguageChanged: (callback: (lang: string) => void) => () => void
   }
   agent: {
@@ -281,6 +282,14 @@ export interface IElectronAPI {
     exportBackup: (lang: string) => Promise<BackupResult>
     importBackup: (lang: string) => Promise<BackupResult>
     showFile: (file: string) => Promise<void>
+  }
+  phoneLink: {
+    get: () => Promise<PhoneLinkStatus>
+    setEnabled: (on: boolean) => Promise<PhoneLinkStatus>
+    startPairing: () => Promise<PhoneLinkStatus>
+    cancelPairing: () => Promise<PhoneLinkStatus>
+    unpair: (id: string) => Promise<PhoneLinkStatus>
+    onStatus: (callback: (status: PhoneLinkStatus) => void) => () => void
   }
   minecraft: {
     installMod: () => Promise<ModInstallResult>

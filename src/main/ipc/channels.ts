@@ -197,6 +197,14 @@ export const IPC_CHANNELS = {
   MINECRAFT_INSTALL_MOD: 'minecraft:installMod',
   /** Renderer -> main: her window listens for lines now (the patch notes wait for it) */
   COMPANION_READY: 'companion:ready',
+  /** Capri Link: pairing Capri Mobile with this PC (Settings → Phone) */
+  PHONE_LINK_GET: 'phoneLink:get',
+  PHONE_LINK_ENABLE: 'phoneLink:enable',
+  PHONE_LINK_PAIR: 'phoneLink:pair',
+  PHONE_LINK_CANCEL: 'phoneLink:cancel',
+  PHONE_LINK_UNPAIR: 'phoneLink:unpair',
+  /** Main -> renderer: the link's status changed (a phone paired, connected, left) */
+  PHONE_LINK_STATUS: 'phoneLink:status',
   VOICE_TOGGLE_RECORDING: 'voice:toggle-recording',
   /** Renderer -> main: push-to-talk recording started/stopped (enables the global Esc to cancel) */
   VOICE_RECORDING_STATE: 'voice:recording-state',
