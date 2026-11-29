@@ -23,6 +23,7 @@
     "test:backup": "node --test scripts/test-backup.mjs",
     "test:ollama-chat": "node --test scripts/test-ollama-chat.mjs",
     "test:mod-installer": "node --test scripts/test-mod-installer.mjs",
+    "test:release-lookup": "node --test scripts/test-release-lookup.mjs",
     "test:gpu-budget": "node --test scripts/test-gpu-budget.mjs",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",

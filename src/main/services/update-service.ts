@@ -24,8 +24,41 @@ import { consciousnessService } from './consciousness-service'
 import { personalize } from './user-profile'
 import { windowManager } from '../windows/window-manager'
 import { IPC_CHANNELS } from '../ipc/channels'
+import { parseExpandedAssets, tagFromReleaseUrl, type ReleaseAsset } from './release-lookup'
 
 const REPO = 'nunezValen/CapriDesktop'
+
+interface LatestRelease {
+  tag_name?: string
+  html_url?: string
+  assets?: ReleaseAsset[]
+}
+
+const UPDATER_UA = { 'User-Agent': 'CapriDesktop-Updater' }
+
+/**
+ * The newest release. The API first; when it says 403 or 429 (GitHub allows 60 requests an hour per
+ * connection to anyone not signed in, and a shared connection can use them up) or doesn't answer,
+ * the release web pages, which aren't limited that way. 'none' when nothing is published.
+ */
+async function latestRelease(): Promise<LatestRelease | 'none'> {
+  const api = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    headers: { Accept: 'application/vnd.github+json', ...UPDATER_UA },
+    signal: AbortSignal.timeout(20000)
+  }).catch(() => null)
+  if (api?.status === 404) return 'none'
+  if (api?.ok) return (await api.json()) as LatestRelease
+  console.warn(`[UpdateService] GitHub's API answered ${api ? api.status : 'nothing'}: reading the release page instead`)
+  const page = await fetch(`https://github.com/${REPO}/releases/latest`, { headers: UPDATER_UA, redirect: 'follow', signal: AbortSignal.timeout(20000) }).catch(() => null)
+  const tag = page ? tagFromReleaseUrl(page.url) : null
+  if (!tag) {
+    if (page && /\/releases\/?$/.test(new URL(page.url).pathname)) return 'none'
+    throw new Error(api ? `GitHub respondió ${api.status}` : 'no hay conexión con GitHub')
+  }
+  const list = await fetch(`https://github.com/${REPO}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers: UPDATER_UA, signal: AbortSignal.timeout(20000) })
+  if (!list.ok) throw new Error(`GitHub respondió ${list.status}`)
+  return { tag_name: tag, html_url: page!.url, assets: parseExpandedAssets(await list.text(), REPO, tag) }
+}
 const SCRIPT_FILE = /^(\d+\.\d+\.\d+)(?:\.(es|en))?\.txt$/i
 
 type Lang = string
@@ -145,10 +178,8 @@ class UpdateService {
 
     try {
       const current = app.getVersion()
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CapriDesktop-Updater' }
-      })
-      if (res.status === 404) {
+      const found = await latestRelease()
+      if (found === 'none') {
         await sayAfterIntro(
           es
             ? `[curious] Todavía no hay ninguna versión publicada, choomba. Estoy en la ${current}.`
@@ -156,12 +187,7 @@ class UpdateService {
         )
         return
       }
-      if (!res.ok) throw new Error(`GitHub respondió ${res.status}`)
-      const release = (await res.json()) as {
-        tag_name?: string
-        html_url?: string
-        assets?: { name: string; size: number; browser_download_url: string; digest?: string | null }[]
-      }
+      const release = found
       const latest = String(release.tag_name || '').replace(/^v/i, '')
 
       if (!latest || compareVersions(latest, current) <= 0) {
