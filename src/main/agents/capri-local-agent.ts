@@ -41,6 +41,7 @@ import { getSystemPromptPersona, personaIntro } from '../services/system-prompt-
 import { scannerService } from '../services/scanner-service'
 import { watchPartyService } from '../services/watch-party-service'
 import { capriCraftService } from '../services/minecraft/capri-craft-service'
+import { handleFortniteCommand } from '../services/fortnite/fortnite-commands'
 import { companionService } from '../services/minecraft/companion-service'
 import { boredomService } from '../services/boredom-service'
 import { proactiveDialogueService } from '../services/proactive-dialogue-service'
@@ -589,6 +590,14 @@ export class CapriLocalAgent extends EventEmitter {
     if (isMoveAgainRequest(trimmed)) {
       roamingManager.releaseHold()
       this.emitAssistant(isSpanish ? '[excited] ¡Libre otra vez! Vuelvo a dar vueltas, choomba.' : '[excited] Free again! Back to wandering around, choomba.')
+      this.finishSession()
+      return
+    }
+
+    // Fortnite Capri: she plays Fortnite matches on her own and counts the chests ("jugá Fortnite", "¿cuántos cofres llevás?")
+    const fortniteResult = await handleFortniteCommand(trimmed)
+    if (fortniteResult.handled) {
+      if (fortniteResult.reply) this.emitAssistant(fortniteResult.reply)
       this.finishSession()
       return
     }
