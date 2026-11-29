@@ -4,6 +4,7 @@ import { useT, useUiLang } from '../utils/useUiLang'
 import { useAgentStore } from '../stores/useAgentStore'
 import { CAPABILITIES, CATEGORY_TITLES, asHelpLang, capabilityAvailable, capabilityHowTo, type CapabilityCategory } from '../../../shared/capabilities'
 import type { Hotkeys } from '../../../shared/hotkeys'
+import { MinecraftModCard } from './MinecraftModCard'
 
 const ORDER: CapabilityCategory[] = ['move', 'voice', 'screen', 'gaming', 'minecraft', 'fortnite', 'party', 'music', 'pc', 'memory', 'create', 'app']
 
@@ -65,6 +66,7 @@ export const HelpPanel: React.FC<{ isMac: boolean }> = ({ isMac }) => {
           return (
             <section key={category} className="space-y-2">
               <h3 className="cp-label">{CATEGORY_TITLES[category][lang]}</h3>
+              {category === 'minecraft' && <MinecraftModCard />}
               {caps.map((cap) => {
                 const available = capabilityAvailable(cap, platform)
                 const phrase = NO_TRY.has(cap.id) ? undefined : (cap.say[lang] ?? cap.say.en)?.[0]

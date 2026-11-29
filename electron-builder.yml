@@ -34,6 +34,7 @@ extraResources:
       - icon.ico
       - game_data/**
       - fortnite/**
+      - minecraft/**
       - '!game_data/learned_drawings/*.json'
       - '!game_data/cyberpunk_mod/commands.json'
       - capri_voice/voice_config.json

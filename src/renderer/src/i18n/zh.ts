@@ -616,5 +616,13 @@ export const zh: Messages = {
   backup_errNewer: "这个备份来自更新版本的 Capri：请先更新她。",
   backup_errBad: "备份已损坏，没有做任何更改。",
   backup_errTooBig: "这个文件太大了，不可能是 Capri 的备份。",
-  backup_errOther: "没能完成：{error}"
+  backup_errOther: "没能完成：{error}",
+  mc_mod_title: "Minecraft 模组",
+  mc_mod_help: "安装我在 Minecraft Java 26.3 里需要的一切：Fabric、Fabric API、Baritone 和 Capri Craft 模组，放进一个有独立文件夹的 \"Capri Craft\" 配置，不会动你的其他模组。",
+  mc_mod_button: "安装 Minecraft 模组",
+  mc_mod_working: "正在安装...",
+  mc_mod_done: "完成。打开 Minecraft 启动器，选择 \"{profile}\" 配置开始游戏，然后叫我加入你的世界。",
+  mc_mod_noLauncher: "请先安装 Minecraft 启动器并打开一次。",
+  mc_mod_network: "下载失败：{detail}",
+  mc_mod_write: "无法写入文件：{detail}"
 }

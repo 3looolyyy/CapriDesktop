@@ -193,6 +193,8 @@ export const IPC_CHANNELS = {
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
   DATA_SHOW_FILE: 'data:showFile',
+  /** Installs Fabric, Fabric API, Baritone and the Capri Craft mod in a "Capri Craft" launcher profile */
+  MINECRAFT_INSTALL_MOD: 'minecraft:installMod',
   VOICE_TOGGLE_RECORDING: 'voice:toggle-recording',
   /** Renderer -> main: push-to-talk recording started/stopped (enables the global Esc to cancel) */
   VOICE_RECORDING_STATE: 'voice:recording-state',

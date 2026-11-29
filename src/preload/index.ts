@@ -14,7 +14,7 @@ import type { BenchmarkRequest, BenchmarkResult } from '../shared/benchmark'
 import type { QwenTtsConfig } from '../shared/qwen-tts'
 import type { GpuBudget, QwenTtsSize, TtsProviderId } from '../shared/gpu-budget'
 import type { BugReportResult, LogLine } from '../shared/logs'
-import type { BackupResult } from '../shared/backup'
+import type { BackupResult, ModInstallResult } from '../shared/backup'
 import {
   IPC_CHANNELS,
   CompanionEmotionState,
@@ -546,6 +546,11 @@ const api = {
     exportBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT, lang),
     importBackup: (lang: string): Promise<BackupResult> => ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT, lang),
     showFile: (file: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.DATA_SHOW_FILE, file)
+  },
+
+  // Everything Capri needs in Minecraft, installed in a "Capri Craft" launcher profile
+  minecraft: {
+    installMod: (): Promise<ModInstallResult> => ipcRenderer.invoke(IPC_CHANNELS.MINECRAFT_INSTALL_MOD)
   },
 
   // Media Controls (Spotify)

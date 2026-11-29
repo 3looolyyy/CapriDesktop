@@ -616,5 +616,13 @@ export const ko: Messages = {
   backup_errNewer: "그 백업은 더 새로운 Capri에서 만들어졌어. 먼저 업데이트해 줘.",
   backup_errBad: "백업이 손상됐어. 아무것도 바꾸지 않았어.",
   backup_errTooBig: "Capri 백업이라기엔 너무 큰 파일이야.",
-  backup_errOther: "실패했어: {error}"
+  backup_errOther: "실패했어: {error}",
+  mc_mod_title: "마인크래프트 모드",
+  mc_mod_help: "마인크래프트 자바 26.3에서 내가 필요한 걸 전부 설치해. Fabric, Fabric API, Baritone, Capri Craft 모드를 전용 폴더가 있는 \"Capri Craft\" 프로필에 넣어서 다른 모드는 건드리지 않아.",
+  mc_mod_button: "마인크래프트 모드 설치",
+  mc_mod_working: "설치 중...",
+  mc_mod_done: "완료. 마인크래프트 런처를 열고 \"{profile}\" 프로필을 골라서 플레이한 다음, 네 월드에 들어오라고 말해 줘.",
+  mc_mod_noLauncher: "먼저 마인크래프트 런처를 설치하고 한 번 열어 줘.",
+  mc_mod_network: "다운로드하지 못했어: {detail}",
+  mc_mod_write: "파일을 쓰지 못했어: {detail}"
 }

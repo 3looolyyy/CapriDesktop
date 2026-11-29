@@ -6,6 +6,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { IPC_CHANNELS } from '../ipc/channels'
 import type { BackupResult } from '../../shared/backup'
+import { installCapriCraftMod } from './minecraft/mod-installer'
 import fs from 'fs'
 import path from 'path'
 import { learnedDrawingsDir, voiceDataDir } from './app-paths'
@@ -210,6 +211,7 @@ export function applyPendingImport(): void {
 }
 
 export function registerBackupHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.MINECRAFT_INSTALL_MOD, () => installCapriCraftMod())
   const isEs = (lang: unknown): boolean => String(lang || '').toLowerCase().startsWith('es')
   ipcMain.handle(IPC_CHANNELS.DATA_EXPORT, (event, lang: string) => exportData(BrowserWindow.fromWebContents(event.sender), isEs(lang)))
   ipcMain.handle(IPC_CHANNELS.DATA_IMPORT, (event, lang: string) => importData(BrowserWindow.fromWebContents(event.sender), isEs(lang)))

@@ -616,5 +616,13 @@ export const ja: Messages = {
   backup_errNewer: "そのバックアップは新しいCapriのものです。先にアップデートしてください。",
   backup_errBad: "バックアップが壊れています。何も変更していません。",
   backup_errTooBig: "Capriのバックアップにしては大きすぎるファイルです。",
-  backup_errOther: "できませんでした：{error}"
+  backup_errOther: "できませんでした：{error}",
+  mc_mod_title: "Minecraft MOD",
+  mc_mod_help: "Minecraft Java 26.3で必要なものを全部入れるよ。Fabric、Fabric API、Baritone、Capri Craft MODを、専用フォルダの「Capri Craft」プロファイルに入れるから、ほかのMODには触らないよ。",
+  mc_mod_button: "Minecraft MODをインストール",
+  mc_mod_working: "インストール中...",
+  mc_mod_done: "完了。Minecraftランチャーを開いて「{profile}」プロファイルを選んでプレイしてね。それから世界に来てって頼んでね。",
+  mc_mod_noLauncher: "先にMinecraftランチャーをインストールして一度開いてね。",
+  mc_mod_network: "ダウンロードできなかったよ：{detail}",
+  mc_mod_write: "ファイルを書き込めなかったよ：{detail}"
 }

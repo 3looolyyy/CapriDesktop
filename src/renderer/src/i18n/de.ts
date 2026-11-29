@@ -616,5 +616,13 @@ export const de: Messages = {
   backup_errNewer: "Diese Sicherung stammt von einer neueren Capri: aktualisiere sie zuerst.",
   backup_errBad: "Die Sicherung ist beschädigt, nichts wurde geändert.",
   backup_errTooBig: "Diese Datei ist viel zu groß für eine Capri-Sicherung.",
-  backup_errOther: "Ging nicht: {error}"
+  backup_errOther: "Ging nicht: {error}",
+  mc_mod_title: "Minecraft-Mod",
+  mc_mod_help: "Installiert alles, was ich in Minecraft Java 26.3 brauche: Fabric, Fabric API, Baritone und die Capri-Craft-Mod, in einem Profil \"Capri Craft\" mit eigenem Ordner, damit deine anderen Mods unberührt bleiben.",
+  mc_mod_button: "Minecraft-Mod installieren",
+  mc_mod_working: "Wird installiert...",
+  mc_mod_done: "Fertig. Öffne den Minecraft-Launcher, wähle das Profil \"{profile}\" und spiel, dann bitte mich, deiner Welt beizutreten.",
+  mc_mod_noLauncher: "Installiere zuerst den Minecraft-Launcher und öffne ihn einmal.",
+  mc_mod_network: "Download fehlgeschlagen: {detail}",
+  mc_mod_write: "Die Dateien konnten nicht geschrieben werden: {detail}"
 }

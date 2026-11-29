@@ -614,7 +614,15 @@ export const en = {
   backup_errNewer: "That backup comes from a newer Capri: update her first.",
   backup_errBad: "The backup is damaged, nothing was changed.",
   backup_errTooBig: "That file is far too big to be a Capri backup.",
-  backup_errOther: "Couldn't do it: {error}"
+  backup_errOther: "Couldn't do it: {error}",
+  mc_mod_title: "Minecraft mod",
+  mc_mod_help: "Installs everything I need in Minecraft Java 26.3: Fabric, Fabric API, Baritone and the Capri Craft mod, in a \"Capri Craft\" profile with its own folder so your other mods aren't touched.",
+  mc_mod_button: "Install Minecraft mod",
+  mc_mod_working: "Installing...",
+  mc_mod_done: "Done. Open the Minecraft launcher, pick the \"{profile}\" profile and play, then ask me to join your world.",
+  mc_mod_noLauncher: "Install the Minecraft launcher and open it once first.",
+  mc_mod_network: "I couldn't download it: {detail}",
+  mc_mod_write: "I couldn't write the files: {detail}"
 }
 
 export type Messages = typeof en
