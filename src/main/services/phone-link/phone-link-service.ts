@@ -492,6 +492,8 @@ class PhoneLinkService {
         return this.sendFile(session, msg.id, String(msg.query || ''))
       case 'power':
         return this.power(session, msg.id, msg.action)
+      case 'ask':
+        return this.ask(session, msg.id, String(msg.text || ''))
       case 'chat':
         return this.chat(session, msg.id, msg.messages, !!msg.json)
       case 'task':
@@ -585,9 +587,12 @@ class PhoneLinkService {
       windowManager.phoneVisitStart()
       // Let her land, and say why she's here
       await sleep(950)
-      this.say('arrive', sayLang)
-      // She does it only once she's said why she came
-      await windowManager.waitForSpeech(8000, 15000)
+      // Only when she really comes over from the phone (on the PC already, she just does it)
+      if (store.presence === 'phone' || windowManager.isOnPhone()) {
+        this.say('arrive', sayLang)
+        // She does it only once she's said why she came
+        await windowManager.waitForSpeech(8000, 15000)
+      }
       agentManager.on('agent-event', onEvent)
       try {
         await agentManager.sendPrompt(request, os.homedir(), undefined, 'pet')
@@ -770,6 +775,43 @@ class PhoneLinkService {
     this.live.active = false
     this.live = null
     this.stream.stop()
+  }
+
+  /**
+   * Something said on the phone that the phone doesn't handle: her desktop agent takes it with all its
+   * commands (games, apps, memory, macros...) or answers it, without her showing up or talking here
+   */
+  private async ask(session: Session, id: string, text: string): Promise<void> {
+    const request = text.trim().slice(0, MAX_TASK_CHARS)
+    if (!request) {
+      this.send(session, { type: 'error', code: 'bad-message', id })
+      return
+    }
+    if (this.taskRunning || agentManager.getStatus().isRunning) {
+      this.send(session, { type: 'error', code: 'busy', id })
+      return
+    }
+    this.taskRunning = true
+    let said = ''
+    let acted = false
+    const onEvent = (ev: AgentEventPayload): void => {
+      if (ev.source !== 'phone') return
+      if (ev.type === 'assistant.delta' && ev.text) said += ev.text
+      else if (ev.type === 'tool.started' && ev.toolName) {
+        acted = true
+        this.send(session, { type: 'task.progress', id, tool: ev.toolName })
+      }
+    }
+    agentManager.on('agent-event', onEvent)
+    try {
+      await agentManager.sendPrompt(request, os.homedir(), undefined, 'phone')
+      this.send(session, { type: 'ask.reply', id, text: said.replace(/\s+/g, ' ').trim().slice(0, 2000), acted })
+    } catch (err) {
+      this.send(session, { type: 'error', code: 'brain', id, detail: err instanceof Error ? err.message.slice(0, 200) : String(err) })
+    } finally {
+      agentManager.off('agent-event', onEvent)
+      this.taskRunning = false
+    }
   }
 
   /** Off, restart, sleep, lock or cancel, asked from the phone */

@@ -54,12 +54,12 @@ class Fake extends EventEmitter {
   getStatus() { return { isRunning: s.agentBusy, mode: 'capri-local' } }
   async sendPrompt(text, _cwd, _mode, source) {
     s.prompts.push({ text, source })
-    this.emit('agent-event', { type: 'session.started', source: 'pet' })
-    this.emit('agent-event', { type: 'tool.started', toolName: 'open_application', source: 'pet' })
+    this.emit('agent-event', { type: 'session.started', source })
+    this.emit('agent-event', { type: 'tool.started', toolName: 'open_application', source })
     if (s.slowPrompt) await new Promise((r) => setTimeout(r, s.slowPrompt))
-    this.emit('agent-event', { type: 'assistant.delta', text: 'Listo, ', source: 'pet' })
-    this.emit('agent-event', { type: 'assistant.delta', text: 'abrí Discord.', source: 'pet' })
-    this.emit('agent-event', { type: 'session.finished', source: 'pet' })
+    this.emit('agent-event', { type: 'assistant.delta', text: 'Listo, ', source })
+    this.emit('agent-event', { type: 'assistant.delta', text: 'abrí Discord.', source })
+    this.emit('agent-event', { type: 'session.finished', source })
   }
 }
 module.exports = { agentManager: new Fake() }`,
@@ -350,6 +350,19 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   assert.equal(handled, true)
   assert.deepEqual(await back.next(4000), { type: 'presence', where: 'phone' })
   assert.equal(await state.interceptors[0]('abrí spotify'), false)
+
+  // Asked from the phone for her desktop agent: done there as a 'phone' prompt, no visit
+  const visitsBefore = state.visits.length
+  back.send({ type: 'ask', id: 'a1', text: 'pickeá a Ahri', lang: 'es' })
+  const askMsgs = []
+  for (;;) {
+    const m = await back.next(15000)
+    askMsgs.push(m)
+    if (m.type === 'ask.reply' || m.type === 'error') break
+  }
+  assert.deepEqual(state.prompts.at(-1), { text: 'pickeá a Ahri', source: 'phone' })
+  assert.deepEqual(askMsgs.at(-1), { type: 'ask.reply', id: 'a1', text: 'Listo, abrí Discord.', acted: true })
+  assert.equal(state.visits.length, visitsBefore)
 
   // Busy while she's doing something on the desktop
   state.agentBusy = true

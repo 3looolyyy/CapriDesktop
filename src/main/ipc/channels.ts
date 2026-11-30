@@ -312,7 +312,8 @@ export interface AgentEventPayload {
   success?: boolean
   error?: string
   timestamp?: number
-  source?: 'pet' | 'editor'
+  /** 'phone': asked from Capri Mobile while she lives there: done on the PC without her showing or talking here */
+  source?: 'pet' | 'editor' | 'phone'
 }
 
 export interface ScannerBounds {
