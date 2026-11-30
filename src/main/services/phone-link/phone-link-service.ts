@@ -26,11 +26,14 @@ import {
   type LinkErrorCode,
   type PcMessage,
   type PhoneMessage,
+  type PowerAction,
   type Presence,
   type VoiceShare
 } from '../../../shared/phone-link'
 import { phoneLine, type PhoneLine } from './phone-lines'
 import { findFile, mimeOf } from './file-finder'
+import { powerAction } from './power'
+import { ScreenStream } from './screen-stream'
 import { boredomService } from '../boredom-service'
 import { proactiveDialogueService } from '../proactive-dialogue-service'
 import { systemObserver } from '../system-observer'
@@ -136,7 +139,8 @@ class PhoneLinkService {
   private taskRunning = false
   private chatsRunning = 0
   private phoneGoneTimer: ReturnType<typeof setTimeout> | null = null
-  private live: { session: Session; timer: ReturnType<typeof setInterval>; busy: boolean } | null = null
+  private live: { session: Session; active: boolean } | null = null
+  private stream = new ScreenStream()
 
   // ---------- storage ----------
 
@@ -486,6 +490,8 @@ class PhoneLinkService {
         return this.movePresence(msg.where === 'phone' ? 'phone' : 'pc', msg.lang, false)
       case 'file.get':
         return this.sendFile(session, msg.id, String(msg.query || ''))
+      case 'power':
+        return this.power(session, msg.id, msg.action)
       case 'chat':
         return this.chat(session, msg.id, msg.messages, !!msg.json)
       case 'task':
@@ -729,31 +735,63 @@ class PhoneLinkService {
   }
 
   /** The phone watches the screen: a frame every so often, one viewer at a time */
+  /**
+   * The phone watches the screen: frames from a running video capture, paced to the fps asked for,
+   * and skipped while the Wi-Fi is still sending the previous one (so it never piles up)
+   */
   private startLive(session: Session, fps?: number): void {
     this.stopLive()
-    const every = Math.round(1000 / Math.min(4, Math.max(0.5, Number(fps) || 2)))
-    const live = {
-      session,
-      busy: false,
-      timer: setInterval(() => {
-        if (live.busy) return
-        live.busy = true
-        this.grabScreen(LIVE_MAX_W, 55)
-          .then((f) => this.send(session, { type: 'screen.frame', ...f }))
-          .catch(() => undefined)
-          .finally(() => {
-            live.busy = false
-          })
-      }, every)
-    }
+    const rate = Math.min(12, Math.max(1, Number(fps) || 8))
+    const every = Math.round(1000 / rate)
+    const live = { session, active: true }
     this.live = live
-    console.log(`[PhoneLink] Live screen to ${session.device?.name || 'phone'} at ${every}ms`)
+    const ws = session.ws as WebSocket & { bufferedAmount: number }
+    const loop = async (): Promise<void> => {
+      const useStream = await this.stream.start(rate)
+      console.log(`[PhoneLink] Live screen to ${session.device?.name || 'phone'} at ${rate} fps (${useStream ? 'video capture' : 'thumbnails'})`)
+      while (live.active && this.live === live && ws.readyState === ws.OPEN) {
+        const t0 = Date.now()
+        if (ws.bufferedAmount < 300_000) {
+          try {
+            const frame = useStream ? await this.stream.grab(LIVE_MAX_W, 0.6) : await this.grabScreen(LIVE_MAX_W, 55)
+            if (frame && live.active) this.send(session, { type: 'screen.frame', ...frame })
+          } catch {
+            // a frame lost, the next one comes
+          }
+        }
+        await sleep(Math.max(15, every - (Date.now() - t0)))
+      }
+    }
+    void loop()
   }
 
   private stopLive(): void {
     if (!this.live) return
-    clearInterval(this.live.timer)
+    this.live.active = false
     this.live = null
+    this.stream.stop()
+  }
+
+  /** Off, restart, sleep, lock or cancel, asked from the phone */
+  private async power(session: Session, id: string, action: PowerAction): Promise<void> {
+    if (!['shutdown', 'restart', 'sleep', 'lock', 'cancel'].includes(action)) {
+      this.send(session, { type: 'error', code: 'bad-message', id })
+      return
+    }
+    console.log(`[PhoneLink] Power: ${action} (asked by ${session.device?.name || 'the phone'})`)
+    try {
+      if (action === 'sleep' || action === 'lock') {
+        // Answered first: once asleep or locked the answer might not get out
+        this.send(session, { type: 'power.ok', id, action, delay: 0 })
+        await sleep(700)
+        await powerAction(action)
+        return
+      }
+      const delay = await powerAction(action)
+      this.send(session, { type: 'power.ok', id, action, delay })
+    } catch (err) {
+      this.send(session, { type: 'error', code: 'bad-message', id, detail: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   /** A file the phone asked for by name: found in the user's folders and sent sealed like everything else */
