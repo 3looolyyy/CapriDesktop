@@ -31,7 +31,8 @@ const state = {
   moves: [],
   onPhone: false,
   captures: 0,
-  interceptors: []
+  interceptors: [],
+  life: []
 }
 globalThis.__phoneTest = state
 
@@ -68,7 +69,9 @@ module.exports = { windowManager: {
   phoneVisitStart: () => s.visits.push('start'),
   phoneVisitEnd: async () => { s.visits.push('end') },
   isOnPhone: () => s.onPhone,
-  setOnPhone: async (on) => { s.onPhone = on; s.moves.push(on ? 'phone' : 'pc') }
+  setOnPhone: async (on) => { s.onPhone = on; s.moves.push(on ? 'phone' : 'pc') },
+  waitForSpeech: async () => {},
+  setPhoneRecall: (fn) => { s.recall = fn }
 } }`,
   'llm-gateway': `const s = globalThis.__phoneTest
 module.exports = {
@@ -84,8 +87,13 @@ module.exports = {
   'voice-service': `module.exports = { voiceService: {
     getConfig: () => ({ provider: 'fish-audio', active_voice: 'en-US-AriaNeural', voice_es: 'es-AR-ElenaNeural', pitch: '+28Hz', rate: '+25%', fish_audio: { api_key: 'fish-key', reference_id: 'ref' } }),
     isFishAudioActive: () => true,
+    prewarm: async () => {},
     synthesize: async (text) => ({ success: true, audioDataUrl: 'data:audio/mpeg;base64,' + Buffer.from('mp3:' + text).toString('base64') })
   } }`,
+  'boredom-service': `const s = globalThis.__phoneTest; module.exports = { boredomService: { start: () => s.life.push('boredom:on'), stop: () => s.life.push('boredom:off') } }`,
+  'proactive-dialogue-service': `module.exports = { proactiveDialogueService: { start() {}, stop() {} } }`,
+  'system-observer': `module.exports = { systemObserver: { start() {}, stop() {} } }`,
+  'game-presence-service': `module.exports = { gamePresenceService: { start() {}, stop() {} } }`,
   'language-detect': `module.exports = { detectLanguage: (t) => (/[áéíóúñ]|\\b(abr[ií]|and[aá]|celu)\\b/i.test(t) ? 'es' : 'en') }`,
   'user-profile': `module.exports = { getUserName: () => 'Tester' }`,
   'consciousness-service': `module.exports = { consciousnessService: { getPreferredLanguage: () => 'es' } }`
@@ -111,7 +119,7 @@ await build({
       name: 'phone-link-fakes',
       setup(b) {
         b.onResolve({ filter: /^electron$/ }, () => ({ path: mockFiles.electron }))
-        b.onResolve({ filter: /(agent-manager|window-manager|llm-gateway|ollama-service|user-profile|consciousness-service|voice-service|language-detect)$/ }, (args) => ({
+        b.onResolve({ filter: /(agent-manager|window-manager|llm-gateway|ollama-service|user-profile|consciousness-service|voice-service|language-detect|boredom-service|proactive-dialogue-service|system-observer|game-presence-service)$/ }, (args) => ({
           path: mockFiles[args.path.split('/').pop()]
         }))
       }
@@ -235,6 +243,8 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   // Just paired: she goes to live in the phone
   await new Promise((r) => setTimeout(r, 2300))
   assert.deepEqual(state.moves, ['phone'])
+  // On the phone the desktop goes quiet
+  assert.deepEqual(state.life, ['boredom:off'])
   const devices = phoneLinkService.status().devices
   assert.equal(devices.length, 1)
   assert.equal(devices[0].name, 'Pixel')
@@ -311,6 +321,7 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   await new Promise((r) => setTimeout(r, 300))
   assert.deepEqual(state.moves, ['phone', 'pc'])
   assert.ok(state.said.includes('Here I am! Came over from your phone.'))
+  assert.deepEqual(state.life, ['boredom:off', 'boredom:on'])
   back.send({ type: 'presence', where: 'phone', lang: 'en' })
   await new Promise((r) => setTimeout(r, 2200))
   assert.deepEqual(state.moves, ['phone', 'pc', 'phone'])

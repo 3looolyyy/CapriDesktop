@@ -85,6 +85,10 @@ export const CompanionView: React.FC = () => {
   const [isExecuting, setIsExecuting] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [isSynthesizingVoice, setIsSynthesizingVoice] = useState(false)
+  // The main process waits on this to leave only after she's done talking (a visit from the phone)
+  useEffect(() => {
+    window.api?.companion?.speaking?.(isSpeaking || isSynthesizingVoice)
+  }, [isSpeaking, isSynthesizingVoice])
   const isSynthesizingVoiceRef = useRef(false)
   useEffect(() => {
     isSynthesizingVoiceRef.current = isSynthesizingVoice

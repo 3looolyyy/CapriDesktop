@@ -30,6 +30,10 @@ import {
   type VoiceShare
 } from '../../../shared/phone-link'
 import { phoneLine, type PhoneLine } from './phone-lines'
+import { boredomService } from '../boredom-service'
+import { proactiveDialogueService } from '../proactive-dialogue-service'
+import { systemObserver } from '../system-observer'
+import { gamePresenceService } from '../game-presence-service'
 import { voiceService } from '../voice-service'
 import { detectLanguage } from '../language-detect'
 import type { PhoneLinkStatus } from '../../../shared/phone-link-status'
@@ -195,6 +199,40 @@ class PhoneLinkService {
       this.save()
     }
     agentManager.addPromptInterceptor((prompt) => this.interceptGoToPhone(prompt))
+    // "Show Capri" in the tray while she's on the phone brings her back here
+    windowManager.setPhoneRecall(() => void this.movePresence('pc', consciousnessService.getPreferredLanguage(), true))
+  }
+
+  /**
+   * While she lives on the phone the desktop goes quiet: no comments on what's on screen, no boredom
+   * (opening things), no game reactions. All back when she returns
+   */
+  private desktopLife(on: boolean): void {
+    try {
+      if (on) {
+        systemObserver.start()
+        boredomService.start()
+        proactiveDialogueService.start()
+        gamePresenceService.start()
+      } else {
+        systemObserver.stop()
+        boredomService.stop()
+        proactiveDialogueService.stop()
+        gamePresenceService.stop()
+      }
+      console.log(`[PhoneLink] Desktop reactions ${on ? 'resumed' : 'paused'} (Capri ${on ? 'is back' : 'is on the phone'})`)
+    } catch (err) {
+      console.warn('[PhoneLink] Could not pause or resume her desktop reactions:', err)
+    }
+  }
+
+  /** Her fixed lines in the user's language, made once so they come out without waiting for the voice */
+  private prewarmed = ''
+  private prewarmLines(lang: string): void {
+    if (this.prewarmed === lang) return
+    this.prewarmed = lang
+    const lines = (['arrive', 'leave', 'presArrive', 'presLeave'] as PhoneLine[]).map((k) => phoneLine(k, lang))
+    void voiceService.prewarm(lines, 'phone lines').catch(() => undefined)
   }
 
   private startServer(): void {
@@ -421,6 +459,7 @@ class PhoneLinkService {
         return
       case 'ping':
         this.clearPhoneGone()
+        this.prewarmLines(consciousnessService.getPreferredLanguage())
         this.send(session, {
           type: 'welcome',
           pcName: os.hostname(),
@@ -536,7 +575,8 @@ class PhoneLinkService {
       // Let her land, and say why she's here
       await sleep(950)
       this.say('arrive', sayLang)
-      await sleep(1600)
+      // She does it only once she's said why she came
+      await windowManager.waitForSpeech(8000, 15000)
       agentManager.on('agent-event', onEvent)
       try {
         await agentManager.sendPrompt(request, os.homedir(), undefined, 'pet')
@@ -547,11 +587,12 @@ class PhoneLinkService {
       }
       // She says her answer here too: leave once it's been said (roughly)
       const reply = said.replace(/\s+/g, ' ').trim()
-      await sleep(Math.min(7000, 1200 + reply.length * 45))
+      // Her answer is said when the prompt ends: she finishes it before anything else
+      if (reply) await windowManager.waitForSpeech(9000, 40000)
       // Only when she goes back: if she was already on the desktop she stays
       if (store.presence === 'phone' || windowManager.isOnPhone()) {
         this.say('leave', sayLang)
-        await sleep(2200)
+        await windowManager.waitForSpeech(8000, 15000)
       }
       await windowManager.phoneVisitEnd()
       this.send(session, { type: 'task.done', id, ok: !failed, text: (reply || failed).slice(0, MAX_REPLY_CHARS) })
@@ -584,11 +625,14 @@ class PhoneLinkService {
     console.log(`[PhoneLink] Capri moves to the ${where}`)
     if (where === 'phone') {
       this.say('presLeave', lang)
-      await sleep(1800)
+      // Gone only after saying goodbye
+      await windowManager.waitForSpeech(8000, 15000)
       if (tellPhone) for (const s of this.sessions) if (s.device) this.send(s, { type: 'presence', where: 'phone' })
       await windowManager.setOnPhone(true)
+      this.desktopLife(false)
     } else {
       await windowManager.setOnPhone(false)
+      this.desktopLife(true)
       if (tellPhone) for (const s of this.sessions) if (s.device) this.send(s, { type: 'presence', where: 'pc' })
       this.say('presArrive', lang)
     }
@@ -721,6 +765,7 @@ class PhoneLinkService {
       pcName: os.hostname(),
       hosts: p?.hosts || lanHosts(),
       pairing: p ? { code: p.code, expiresAt: p.expiresAt, qr: p.qr } : null,
+      presence: store.presence,
       devices: store.devices.map((d) => ({ id: d.id, name: d.name, platform: d.platform, pairedAt: d.pairedAt, lastSeen: d.lastSeen, online: online.has(d.pub) }))
     }
   }
@@ -735,6 +780,12 @@ class PhoneLinkService {
     ipcMain.handle(IPC_CHANNELS.PHONE_LINK_PAIR, () => this.startPairing())
     ipcMain.handle(IPC_CHANNELS.PHONE_LINK_CANCEL, () => this.cancelPairing())
     ipcMain.handle(IPC_CHANNELS.PHONE_LINK_UNPAIR, (_e, id: unknown) => this.unpairDevice(String(id || '')))
+    ipcMain.handle(IPC_CHANNELS.PHONE_LINK_MOVE, async (_e, where: unknown) => {
+      const lang = consciousnessService.getPreferredLanguage()
+      if (where === 'phone' && !this.phoneOnline()) this.say('noPhone', lang)
+      else await this.movePresence(where === 'phone' ? 'phone' : 'pc', lang, true)
+      return this.status()
+    })
   }
 
   shutdown(): void {
