@@ -267,12 +267,26 @@ export class AgentManager extends EventEmitter {
     this.capriLocal.clearHistory(startup)
   }
 
+  /** Services that answer some requests themselves before the model sees them ("go to my phone") */
+  private promptInterceptors: ((prompt: string, source: 'pet' | 'editor') => Promise<boolean> | boolean)[] = []
+
+  public addPromptInterceptor(fn: (prompt: string, source: 'pet' | 'editor') => Promise<boolean> | boolean): void {
+    this.promptInterceptors.push(fn)
+  }
+
   public async sendPrompt(
     prompt: string,
     projectPath: string,
     _mode?: AgentMode,
     source: 'pet' | 'editor' = 'editor'
   ): Promise<void> {
+    for (const intercept of this.promptInterceptors) {
+      try {
+        if (await intercept(prompt, source)) return
+      } catch (err) {
+        console.warn('[AgentManager] Prompt interceptor failed:', err)
+      }
+    }
     // A desktop prompt that arrives while a Dev Mode task is still running must not relabel
     // that task: otherwise its end was treated as a desktop answer, the result opened right
     // away and the "sleepy head" wake-up never happened

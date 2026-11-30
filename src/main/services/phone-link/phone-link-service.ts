@@ -4,7 +4,7 @@
  * something with all her desktop tools (`task`): she glitches onto the desktop, does it, and goes back.
  * The protocol is in src/shared/phone-link.ts (the same file lives in the mobile repo).
  */
-import { app, ipcMain, safeStorage } from 'electron'
+import { app, desktopCapturer, ipcMain, safeStorage, screen } from 'electron'
 import { randomInt, timingSafeEqual } from 'crypto'
 import fs from 'fs'
 import os from 'os'
@@ -25,8 +25,13 @@ import {
   type HelloFrame,
   type LinkErrorCode,
   type PcMessage,
-  type PhoneMessage
+  type PhoneMessage,
+  type Presence,
+  type VoiceShare
 } from '../../../shared/phone-link'
+import { phoneLine, type PhoneLine } from './phone-lines'
+import { voiceService } from '../voice-service'
+import { detectLanguage } from '../language-detect'
 import type { PhoneLinkStatus } from '../../../shared/phone-link-status'
 import { IPC_CHANNELS, type AgentEventPayload } from '../../ipc/channels'
 import { agentManager } from '../../agents/agent-manager'
@@ -44,6 +49,14 @@ const CHAT_TIMEOUT_MS = 110_000
 const MAX_CHAT_TURNS = 40
 const MAX_TASK_CHARS = 2000
 const MAX_REPLY_CHARS = 700
+/** How long she waits for a phone that dropped before coming back to the desktop */
+const PHONE_GONE_MS = 2 * 60 * 1000
+const SCREENSHOT_MAX_W = 1600
+const LIVE_MAX_W = 960
+
+/** "Go to my phone" said to her on the PC (in the languages she speaks) */
+const GO_TO_PHONE =
+  /(?<!\p{L})(?:and[aá](?:te)?|ve(?:te)?|v[aá]|voy|volv[eé]|me\s+voy|vamos|pas[aá](?:te)?|salt[aá]|go|going|jump|move|hop|head|vai|geh|иди|перейди)(?!\p{L}).{0,25}(?<!\p{L})(?:celu(?:lar)?|tel[eé]fono|phone|m[oó]vil|smartphone|handy|cellulare|telefone|t[eé]l[eé]phone|portable|телефон)(?!\p{L})|スマホ.{0,6}(?:行|戻)|휴대폰.{0,6}가|去.{0,4}手机/iu
 
 interface Device {
   /** base64 X25519 public key of the phone: what identifies it */
@@ -57,6 +70,8 @@ interface Device {
 
 interface Store {
   enabled: boolean
+  /** Where Capri lives: on the PC or on the phone (never both) */
+  presence: Presence
   port: number
   publicKey: string
   /** The secret key, encrypted with the OS keychain when there is one */
@@ -113,6 +128,8 @@ class PhoneLinkService {
   private sessions = new Set<Session>()
   private taskRunning = false
   private chatsRunning = 0
+  private phoneGoneTimer: ReturnType<typeof setTimeout> | null = null
+  private live: { session: Session; timer: ReturnType<typeof setInterval>; busy: boolean } | null = null
 
   // ---------- storage ----------
 
@@ -135,6 +152,7 @@ class PhoneLinkService {
     }
     const store: Store = {
       enabled: !!saved.enabled,
+      presence: saved.presence === 'phone' ? 'phone' : 'pc',
       port: Number(saved.port) || LINK_DEFAULT_PORT,
       publicKey: saved.publicKey || '',
       devices: Array.isArray(saved.devices) ? saved.devices : []
@@ -155,7 +173,7 @@ class PhoneLinkService {
   private save(): void {
     const store = this.store
     if (!store || !this.secret) return
-    const out: Store = { enabled: store.enabled, port: store.port, publicKey: store.publicKey, devices: store.devices }
+    const out: Store = { enabled: store.enabled, presence: store.presence, port: store.port, publicKey: store.publicKey, devices: store.devices }
     if (safeStorage.isEncryptionAvailable()) out.secretEnc = safeStorage.encryptString(b64(this.secret)).toString('base64')
     else out.secretPlain = b64(this.secret)
     try {
@@ -171,6 +189,12 @@ class PhoneLinkService {
   init(): void {
     const store = this.load()
     if (store.enabled) this.startServer()
+    // She was on the phone when the app closed: until the phone shows up again she's on the desktop
+    if (store.presence === 'phone') {
+      store.presence = 'pc'
+      this.save()
+    }
+    agentManager.addPromptInterceptor((prompt) => this.interceptGoToPhone(prompt))
   }
 
   private startServer(): void {
@@ -303,7 +327,9 @@ class PhoneLinkService {
       clearTimeout(helloTimer)
       if (session) {
         this.sessions.delete(session)
+        if (this.live?.session === session) this.stopLive()
         this.broadcastStatus()
+        this.watchPhoneGone()
       }
     })
     ws.on('error', () => undefined)
@@ -382,6 +408,8 @@ class PhoneLinkService {
       console.log(`[PhoneLink] Paired with ${device.name} (${device.platform})`)
       this.send(session, { type: 'paired', pcName: os.hostname() })
       this.broadcastStatus()
+      // Just paired: she goes to live in the phone (it shows her arriving when it says hello)
+      void this.movePresence('phone', consciousnessService.getPreferredLanguage(), false)
       return
     }
 
@@ -392,9 +420,28 @@ class PhoneLinkService {
         this.send(session, { type: 'paired', pcName: os.hostname() })
         return
       case 'ping':
-        this.send(session, { type: 'welcome', pcName: os.hostname(), userName: getUserName(), lang: consciousnessService.getPreferredLanguage() })
+        this.clearPhoneGone()
+        this.send(session, {
+          type: 'welcome',
+          pcName: os.hostname(),
+          userName: getUserName(),
+          lang: consciousnessService.getPreferredLanguage(),
+          presence: store.presence,
+          voice: this.voiceShare()
+        })
         this.broadcastStatus()
         return
+      case 'speak':
+        return this.speak(session, msg.id, msg.text, msg.lang)
+      case 'screenshot':
+        return this.screenshot(session, msg.id)
+      case 'screen.start':
+        return this.startLive(session, msg.fps)
+      case 'screen.stop':
+        if (this.live?.session === session) this.stopLive()
+        return
+      case 'presence':
+        return this.movePresence(msg.where === 'phone' ? 'phone' : 'pc', msg.lang, false)
       case 'chat':
         return this.chat(session, msg.id, msg.messages, !!msg.json)
       case 'task':
@@ -462,6 +509,7 @@ class PhoneLinkService {
       return
     }
     this.taskRunning = true
+    const store = this.load()
     const deviceName = session.device?.name || 'phone'
     console.log(`[PhoneLink] Task from ${deviceName}: "${request.slice(0, 120)}"`)
     this.send(session, { type: 'task.started', id })
@@ -481,10 +529,14 @@ class PhoneLinkService {
       }
     }
 
+    const lang = String(text ? detectLanguage(request) : '') || undefined
+    const sayLang = lang && lang !== 'unknown' ? lang : consciousnessService.getPreferredLanguage()
     try {
       windowManager.phoneVisitStart()
-      // Let her land before she starts
+      // Let her land, and say why she's here
       await sleep(950)
+      this.say('arrive', sayLang)
+      await sleep(1600)
       agentManager.on('agent-event', onEvent)
       try {
         await agentManager.sendPrompt(request, os.homedir(), undefined, 'pet')
@@ -496,11 +548,163 @@ class PhoneLinkService {
       // She says her answer here too: leave once it's been said (roughly)
       const reply = said.replace(/\s+/g, ' ').trim()
       await sleep(Math.min(7000, 1200 + reply.length * 45))
+      // Only when she goes back: if she was already on the desktop she stays
+      if (store.presence === 'phone' || windowManager.isOnPhone()) {
+        this.say('leave', sayLang)
+        await sleep(2200)
+      }
       await windowManager.phoneVisitEnd()
       this.send(session, { type: 'task.done', id, ok: !failed, text: (reply || failed).slice(0, MAX_REPLY_CHARS) })
     } finally {
       this.taskRunning = false
     }
+  }
+
+  // ---------- where she lives ----------
+
+  private say(line: PhoneLine, lang: string | undefined): void {
+    agentManager.setCompanionSpeech(phoneLine(line, lang), 4500, true)
+  }
+
+  private phoneOnline(): Session | null {
+    for (const s of this.sessions) if (s.device) return s
+    return null
+  }
+
+  /**
+   * She moves: to the phone (glitches off the desktop) or back to the PC (glitches on). `tellPhone`
+   * when the move was asked on the PC, so the phone shows her arriving or leaving too.
+   */
+  private async movePresence(where: Presence, lang: string | undefined, tellPhone: boolean): Promise<void> {
+    const store = this.load()
+    if (store.presence === where && windowManager.isOnPhone() === (where === 'phone')) return
+    store.presence = where
+    this.save()
+    this.broadcastStatus()
+    console.log(`[PhoneLink] Capri moves to the ${where}`)
+    if (where === 'phone') {
+      this.say('presLeave', lang)
+      await sleep(1800)
+      if (tellPhone) for (const s of this.sessions) if (s.device) this.send(s, { type: 'presence', where: 'phone' })
+      await windowManager.setOnPhone(true)
+    } else {
+      await windowManager.setOnPhone(false)
+      if (tellPhone) for (const s of this.sessions) if (s.device) this.send(s, { type: 'presence', where: 'pc' })
+      this.say('presArrive', lang)
+    }
+  }
+
+  /** "Go to my phone" said to her on the desktop */
+  private interceptGoToPhone(prompt: string): boolean {
+    if (this.taskRunning || !GO_TO_PHONE.test(prompt) || prompt.length > 120) return false
+    const lang = detectLanguage(prompt)
+    const sayLang = lang !== 'unknown' ? lang : consciousnessService.getPreferredLanguage()
+    if (!this.phoneOnline()) {
+      this.say('noPhone', sayLang)
+      return true
+    }
+    void this.movePresence('phone', sayLang, true)
+    return true
+  }
+
+  private clearPhoneGone(): void {
+    if (this.phoneGoneTimer) clearTimeout(this.phoneGoneTimer)
+    this.phoneGoneTimer = null
+  }
+
+  /** The phone dropped while she lived there: after a while with no phone she comes back */
+  private watchPhoneGone(): void {
+    if (this.load().presence !== 'phone' || this.phoneOnline()) return
+    this.clearPhoneGone()
+    this.phoneGoneTimer = setTimeout(() => {
+      this.phoneGoneTimer = null
+      if (this.phoneOnline() || this.load().presence !== 'phone') return
+      void this.movePresence('pc', consciousnessService.getPreferredLanguage(), false).then(() => this.say('phoneGone', consciousnessService.getPreferredLanguage()))
+    }, PHONE_GONE_MS)
+  }
+
+  /** Her voice settings, so the phone sounds the same when the PC is off (only inside the sealed link) */
+  private voiceShare(): VoiceShare | undefined {
+    try {
+      const cfg = voiceService.getConfig() || {}
+      const share: VoiceShare = {
+        provider: String(cfg.provider || 'edge-tts'),
+        edge: { voice: String(cfg.active_voice || 'en-US-AriaNeural'), voiceEs: cfg.voice_es ? String(cfg.voice_es) : undefined, pitch: cfg.pitch ? String(cfg.pitch) : undefined, rate: cfg.rate ? String(cfg.rate) : undefined }
+      }
+      const fish = cfg.fish_audio || {}
+      if (voiceService.isFishAudioActive() && fish.api_key) {
+        share.fish = { apiKey: String(fish.api_key), referenceId: fish.reference_id ? String(fish.reference_id) : undefined, model: fish.model ? String(fish.model) : undefined, latency: fish.latency ? String(fish.latency) : undefined }
+      }
+      return share
+    } catch {
+      return undefined
+    }
+  }
+
+  // ---------- her voice, screenshots and the live screen ----------
+
+  /** A line in her voice, made with whatever engine she uses here */
+  private async speak(session: Session, id: string, text: string, lang?: string): Promise<void> {
+    try {
+      const res = await voiceService.synthesize(String(text || '').slice(0, 1200), lang, { silent: true })
+      const url = res.audioDataUrl || ''
+      const comma = url.indexOf(',')
+      if (!res.success || comma < 0) throw new Error(res.error || 'no audio')
+      const mime = url.slice(5, url.indexOf(';')) || 'audio/mpeg'
+      this.send(session, { type: 'speak.audio', id, data: url.slice(comma + 1), mime })
+    } catch (err) {
+      this.send(session, { type: 'error', code: 'voice', id, detail: err instanceof Error ? err.message.slice(0, 200) : String(err) })
+    }
+  }
+
+  private async grabScreen(maxWidth: number, quality: number): Promise<{ data: string; width: number; height: number }> {
+    const display = screen.getPrimaryDisplay()
+    const { width, height } = display.size
+    const scale = Math.min(1, maxWidth / Math.max(1, width * display.scaleFactor))
+    const size = { width: Math.round(width * display.scaleFactor * scale), height: Math.round(height * display.scaleFactor * scale) }
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+    const source = sources.find((s) => s.display_id === String(display.id)) || sources[0]
+    if (!source || source.thumbnail.isEmpty()) throw new Error('no screen')
+    const img = source.thumbnail
+    const real = img.getSize()
+    return { data: img.toJPEG(quality).toString('base64'), width: real.width, height: real.height }
+  }
+
+  private async screenshot(session: Session, id: string): Promise<void> {
+    try {
+      const shot = await this.grabScreen(SCREENSHOT_MAX_W, 80)
+      this.send(session, { type: 'screenshot.image', id, ...shot })
+    } catch (err) {
+      this.send(session, { type: 'error', code: 'screen', id, detail: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  /** The phone watches the screen: a frame every so often, one viewer at a time */
+  private startLive(session: Session, fps?: number): void {
+    this.stopLive()
+    const every = Math.round(1000 / Math.min(4, Math.max(0.5, Number(fps) || 2)))
+    const live = {
+      session,
+      busy: false,
+      timer: setInterval(() => {
+        if (live.busy) return
+        live.busy = true
+        this.grabScreen(LIVE_MAX_W, 55)
+          .then((f) => this.send(session, { type: 'screen.frame', ...f }))
+          .catch(() => undefined)
+          .finally(() => {
+            live.busy = false
+          })
+      }, every)
+    }
+    this.live = live
+    console.log(`[PhoneLink] Live screen to ${session.device?.name || 'phone'} at ${every}ms`)
+  }
+
+  private stopLive(): void {
+    if (!this.live) return
+    clearInterval(this.live.timer)
+    this.live = null
   }
 
   // ---------- status for Settings ----------
@@ -535,6 +739,8 @@ class PhoneLinkService {
 
   shutdown(): void {
     this.cancelPairing()
+    this.stopLive()
+    this.clearPhoneGone()
     this.stopServer()
   }
 }

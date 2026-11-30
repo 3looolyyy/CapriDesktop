@@ -282,19 +282,61 @@ export class WindowManager {
   }
 
   /** How she was when the phone sent her here: she goes back to that when the task is done */
-  private phoneVisit: { wasAway: boolean; inDeck: boolean } | null = null
+  /** How she was when the phone sent her here: she goes back to that when the task is done */
+  private phoneVisit: { wasAway: boolean; inDeck: boolean; onPhone: boolean } | null = null
+
+  /** She lives on the phone right now (Capri Mobile): no Capri on the desktop until she's called back */
+  private onPhone = false
+
+  public isOnPhone(): boolean {
+    return this.onPhone
+  }
+
+  /** While she's on the phone, whatever shows her window (a finished task, the Deck closing) puts it back */
+  private keepHiddenOnPhone = (): void => {
+    if (this.onPhone && !this.phoneVisit) this.companionWin?.hide()
+  }
 
   /**
-   * Capri Mobile sent her here to do something: she glitches onto the desktop (out of being away or
-   * hidden behind the Deck too). In Minecraft she stays in the game and just does it
+   * She moves to the phone (glitches out of the desktop and stays hidden) or comes back from it
+   * (glitches back on). Resolves when the effect is over.
+   */
+  public async setOnPhone(on: boolean): Promise<void> {
+    if (on === this.onPhone) return
+    this.onPhone = on
+    const win = this.companionWin
+    if (!win || win.isDestroyed()) return
+    if (on) {
+      this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'out')
+      roamingManager.pause()
+      await new Promise((r) => setTimeout(r, 1100))
+      if (!this.onPhone || win.isDestroyed()) return
+      win.hide()
+      win.on('show', this.keepHiddenOnPhone)
+      this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'clear')
+      return
+    }
+    win.removeListener('show', this.keepHiddenOnPhone)
+    if (this.isAway() || this.isDeckVisible() || this.inMinecraft) return
+    win.showInactive()
+    win.setAlwaysOnTop(true, 'screen-saver', 1)
+    win.moveTop()
+    this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'in')
+    roamingManager.resume()
+    await new Promise((r) => setTimeout(r, 950))
+  }
+
+  /**
+   * Capri Mobile sent her here to do something: she glitches onto the desktop (out of being away, on
+   * the phone or hidden behind the Deck too). In Minecraft she stays in the game and just does it
    */
   public phoneVisitStart(): void {
     const win = this.companionWin
     if (this.phoneVisit || !win || win.isDestroyed() || this.inMinecraft) return
-    this.phoneVisit = { wasAway: this.isAway(), inDeck: this.isDeckVisible() }
+    this.phoneVisit = { wasAway: this.isAway(), inDeck: this.isDeckVisible(), onPhone: this.onPhone }
     if (this.phoneVisit.wasAway) this.setAway(false)
     else if (this.phoneVisit.inDeck) this.showCompanionCameo()
-    else {
+    if (!this.phoneVisit.inDeck) {
       win.showInactive()
       win.setAlwaysOnTop(true, 'screen-saver', 1)
       win.moveTop()
@@ -305,16 +347,23 @@ export class WindowManager {
   /** Task done: if she wasn't on the desktop before, she glitches back out to the phone */
   public async phoneVisitEnd(): Promise<void> {
     const visit = this.phoneVisit
-    this.phoneVisit = null
     const win = this.companionWin
-    if (!visit || !win || win.isDestroyed()) return
+    if (!visit || !win || win.isDestroyed()) {
+      this.phoneVisit = null
+      return
+    }
     // She was already here: she stays
-    if (!visit.wasAway && !visit.inDeck) return
+    if (!visit.wasAway && !visit.inDeck && !visit.onPhone) {
+      this.phoneVisit = null
+      return
+    }
     this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'out')
     await new Promise((r) => setTimeout(r, 1100))
+    this.phoneVisit = null
     if (win.isDestroyed()) return
     if (visit.wasAway) this.setAway(true)
-    else this.endCompanionCameo()
+    else if (visit.inDeck) this.endCompanionCameo()
+    if (this.onPhone) win.hide()
     // Hidden now: her window drops the vanished look so she's there the next time it shows
     this.broadcast(IPC_CHANNELS.COMPANION_PORTAL, 'clear')
   }

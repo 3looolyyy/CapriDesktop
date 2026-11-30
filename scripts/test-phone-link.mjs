@@ -26,20 +26,30 @@ const state = {
   prompts: [],
   chats: [],
   agentBusy: false,
-  slowPrompt: 0
+  slowPrompt: 0,
+  said: [],
+  moves: [],
+  onPhone: false,
+  captures: 0,
+  interceptors: []
 }
 globalThis.__phoneTest = state
 
 const mocks = {
   electron: `const s = globalThis.__phoneTest
+const img = { isEmpty: () => false, getSize: () => ({ width: 1600, height: 900 }), toJPEG: () => Buffer.from('fake-jpeg') }
 module.exports = {
   app: { getPath: () => s.userData },
   safeStorage: { isEncryptionAvailable: () => false },
-  ipcMain: { handle: () => {} }
+  ipcMain: { handle: () => {} },
+  screen: { getPrimaryDisplay: () => ({ id: 1, size: { width: 1920, height: 1080 }, scaleFactor: 1 }) },
+  desktopCapturer: { getSources: async () => { s.captures++; return [{ display_id: '1', thumbnail: img }] } }
 }`,
   'agent-manager': `const { EventEmitter } = require('events')
 const s = globalThis.__phoneTest
 class Fake extends EventEmitter {
+  addPromptInterceptor(fn) { s.interceptors.push(fn) }
+  setCompanionSpeech(text) { s.said.push(text) }
   getStatus() { return { isRunning: s.agentBusy, mode: 'capri-local' } }
   async sendPrompt(text, _cwd, _mode, source) {
     s.prompts.push({ text, source })
@@ -56,7 +66,9 @@ module.exports = { agentManager: new Fake() }`,
 module.exports = { windowManager: {
   broadcast: (channel, payload) => s.broadcasts.push({ channel, payload }),
   phoneVisitStart: () => s.visits.push('start'),
-  phoneVisitEnd: async () => { s.visits.push('end') }
+  phoneVisitEnd: async () => { s.visits.push('end') },
+  isOnPhone: () => s.onPhone,
+  setOnPhone: async (on) => { s.onPhone = on; s.moves.push(on ? 'phone' : 'pc') }
 } }`,
   'llm-gateway': `const s = globalThis.__phoneTest
 module.exports = {
@@ -69,6 +81,12 @@ module.exports = {
   }
 }`,
   'ollama-service': `module.exports = { ollamaService: { ensureRunning: async () => ({ running: true, models: [] }) } }`,
+  'voice-service': `module.exports = { voiceService: {
+    getConfig: () => ({ provider: 'fish-audio', active_voice: 'en-US-AriaNeural', voice_es: 'es-AR-ElenaNeural', pitch: '+28Hz', rate: '+25%', fish_audio: { api_key: 'fish-key', reference_id: 'ref' } }),
+    isFishAudioActive: () => true,
+    synthesize: async (text) => ({ success: true, audioDataUrl: 'data:audio/mpeg;base64,' + Buffer.from('mp3:' + text).toString('base64') })
+  } }`,
+  'language-detect': `module.exports = { detectLanguage: (t) => (/[áéíóúñ]|\\b(abr[ií]|and[aá]|celu)\\b/i.test(t) ? 'es' : 'en') }`,
   'user-profile': `module.exports = { getUserName: () => 'Tester' }`,
   'consciousness-service': `module.exports = { consciousnessService: { getPreferredLanguage: () => 'es' } }`
 }
@@ -93,7 +111,7 @@ await build({
       name: 'phone-link-fakes',
       setup(b) {
         b.onResolve({ filter: /^electron$/ }, () => ({ path: mockFiles.electron }))
-        b.onResolve({ filter: /(agent-manager|window-manager|llm-gateway|ollama-service|user-profile|consciousness-service)$/ }, (args) => ({
+        b.onResolve({ filter: /(agent-manager|window-manager|llm-gateway|ollama-service|user-profile|consciousness-service|voice-service|language-detect)$/ }, (args) => ({
           path: mockFiles[args.path.split('/').pop()]
         }))
       }
@@ -214,6 +232,9 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   const paired = await c.next()
   assert.equal(paired.type, 'paired')
   assert.equal(phoneLinkService.status().pairing, null)
+  // Just paired: she goes to live in the phone
+  await new Promise((r) => setTimeout(r, 2300))
+  assert.deepEqual(state.moves, ['phone'])
   const devices = phoneLinkService.status().devices
   assert.equal(devices.length, 1)
   assert.equal(devices[0].name, 'Pixel')
@@ -233,6 +254,33 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   assert.equal(welcome.type, 'welcome')
   assert.equal(welcome.userName, 'Tester')
   assert.equal(welcome.lang, 'es')
+  assert.equal(welcome.presence, 'phone')
+  assert.equal(welcome.voice.provider, 'fish-audio')
+  assert.equal(welcome.voice.fish.apiKey, 'fish-key')
+  assert.equal(welcome.voice.edge.voiceEs, 'es-AR-ElenaNeural')
+
+  // Her voice, made on the PC
+  back.send({ type: 'speak', id: 'v1', text: 'hola', lang: 'es' })
+  const audio = await back.next()
+  assert.equal(audio.type, 'speak.audio')
+  assert.equal(Buffer.from(audio.data, 'base64').toString(), 'mp3:hola')
+  assert.equal(audio.mime, 'audio/mpeg')
+
+  // A screenshot, and the live screen
+  back.send({ type: 'screenshot', id: 's1' })
+  const shot = await back.next()
+  assert.equal(shot.type, 'screenshot.image')
+  assert.equal(Buffer.from(shot.data, 'base64').toString(), 'fake-jpeg')
+  assert.equal(shot.width, 1600)
+  back.send({ type: 'screen.start', fps: 4 })
+  const frame = await back.next()
+  assert.equal(frame.type, 'screen.frame')
+  back.send({ type: 'screen.stop' })
+  await new Promise((r) => setTimeout(r, 400))
+  const before = state.captures
+  await new Promise((r) => setTimeout(r, 700))
+  assert.equal(state.captures, before)
+  while ((await back.next(300).catch(() => null)) !== null) {}
 
   // Borrowing her brain
   back.send({ type: 'chat', id: 'c1', messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'hola' }], json: true })
@@ -255,6 +303,25 @@ test('pairing: wrong code refused, right code pairs, and the code is single use'
   assert.ok(msgs.some((m) => m.type === 'task.progress' && m.text === 'abrí Discord.'))
   assert.deepEqual(msgs.at(-1), { type: 'task.done', id: 't1', ok: true, text: 'Listo, abrí Discord.' })
   assert.deepEqual(state.visits, ['start', 'end'])
+  assert.ok(state.said.includes('¡Llegué desde tu celu! Ya lo hago.'), state.said.join(' | '))
+  assert.ok(state.said.includes('Listo. Vuelvo a tu celu.'))
+
+  // The phone moves her to the PC and back
+  back.send({ type: 'presence', where: 'pc', lang: 'en' })
+  await new Promise((r) => setTimeout(r, 300))
+  assert.deepEqual(state.moves, ['phone', 'pc'])
+  assert.ok(state.said.includes('Here I am! Came over from your phone.'))
+  back.send({ type: 'presence', where: 'phone', lang: 'en' })
+  await new Promise((r) => setTimeout(r, 2200))
+  assert.deepEqual(state.moves, ['phone', 'pc', 'phone'])
+
+  // "Go to my phone" said on the PC while she's there: intercepted, the phone is told
+  back.send({ type: 'presence', where: 'pc', lang: 'en' })
+  await new Promise((r) => setTimeout(r, 300))
+  const handled = await state.interceptors[0]('che, andá a mi celu')
+  assert.equal(handled, true)
+  assert.deepEqual(await back.next(4000), { type: 'presence', where: 'phone' })
+  assert.equal(await state.interceptors[0]('abrí spotify'), false)
 
   // Busy while she's doing something on the desktop
   state.agentBusy = true
