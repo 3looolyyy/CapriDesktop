@@ -30,6 +30,7 @@ import {
   type VoiceShare
 } from '../../../shared/phone-link'
 import { phoneLine, type PhoneLine } from './phone-lines'
+import { findFile, mimeOf } from './file-finder'
 import { boredomService } from '../boredom-service'
 import { proactiveDialogueService } from '../proactive-dialogue-service'
 import { systemObserver } from '../system-observer'
@@ -56,6 +57,8 @@ const MAX_REPLY_CHARS = 700
 /** How long she waits for a phone that dropped before coming back to the desktop */
 const PHONE_GONE_MS = 2 * 60 * 1000
 const SCREENSHOT_MAX_W = 1600
+/** Files bigger than this aren't sent over the link (the phone decodes them in JavaScript) */
+const MAX_FILE_BYTES = 15 * 1024 * 1024
 const LIVE_MAX_W = 960
 
 /** "Go to my phone" said to her on the PC (in the languages she speaks) */
@@ -481,6 +484,8 @@ class PhoneLinkService {
         return
       case 'presence':
         return this.movePresence(msg.where === 'phone' ? 'phone' : 'pc', msg.lang, false)
+      case 'file.get':
+        return this.sendFile(session, msg.id, String(msg.query || ''))
       case 'chat':
         return this.chat(session, msg.id, msg.messages, !!msg.json)
       case 'task':
@@ -749,6 +754,31 @@ class PhoneLinkService {
     if (!this.live) return
     clearInterval(this.live.timer)
     this.live = null
+  }
+
+  /** A file the phone asked for by name: found in the user's folders and sent sealed like everything else */
+  private async sendFile(session: Session, id: string, query: string): Promise<void> {
+    const q = query.trim().slice(0, 200)
+    if (!q) {
+      this.send(session, { type: 'error', code: 'bad-message', id })
+      return
+    }
+    try {
+      const file = await findFile(q)
+      if (!file) {
+        this.send(session, { type: 'error', code: 'not-found', id, detail: q })
+        return
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        this.send(session, { type: 'error', code: 'too-big', id, detail: `${file.name}|${Math.ceil(file.size / 1e6)}|${MAX_FILE_BYTES / 1e6}` })
+        return
+      }
+      const data = await fs.promises.readFile(file.path)
+      console.log(`[PhoneLink] Sending ${file.name} (${Math.round(file.size / 1024)} KB) to ${session.device?.name || 'the phone'}`)
+      this.send(session, { type: 'file.data', id, name: file.name, mime: mimeOf(file.name), size: file.size, path: file.path, data: data.toString('base64') })
+    } catch (err) {
+      this.send(session, { type: 'error', code: 'not-found', id, detail: err instanceof Error ? err.message : String(err) })
+    }
   }
 
   // ---------- status for Settings ----------
