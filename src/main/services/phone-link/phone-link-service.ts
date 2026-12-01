@@ -62,7 +62,7 @@ const PHONE_GONE_MS = 2 * 60 * 1000
 const SCREENSHOT_MAX_W = 1600
 /** Files bigger than this aren't sent over the link (the phone decodes them in JavaScript) */
 const MAX_FILE_BYTES = 15 * 1024 * 1024
-const LIVE_MAX_W = 960
+const LIVE_MAX_W = 854
 
 /** "Go to my phone" said to her on the PC (in the languages she speaks) */
 const GO_TO_PHONE =
@@ -139,7 +139,7 @@ class PhoneLinkService {
   private taskRunning = false
   private chatsRunning = 0
   private phoneGoneTimer: ReturnType<typeof setTimeout> | null = null
-  private live: { session: Session; active: boolean } | null = null
+  private live: { session: Session; active: boolean; acked: boolean } | null = null
   private stream = new ScreenStream()
 
   // ---------- storage ----------
@@ -486,6 +486,9 @@ class PhoneLinkService {
       case 'screen.stop':
         if (this.live?.session === session) this.stopLive()
         return
+      case 'screen.ack':
+        if (this.live?.session === session) this.live.acked = true
+        return
       case 'presence':
         return this.movePresence(msg.where === 'phone' ? 'phone' : 'pc', msg.lang, false)
       case 'file.get':
@@ -748,7 +751,7 @@ class PhoneLinkService {
     this.stopLive()
     const rate = Math.min(12, Math.max(1, Number(fps) || 8))
     const every = Math.round(1000 / rate)
-    const live = { session, active: true }
+    const live = { session, active: true, acked: true }
     this.live = live
     const ws = session.ws as WebSocket & { bufferedAmount: number }
     const loop = async (): Promise<void> => {
@@ -758,12 +761,19 @@ class PhoneLinkService {
         const t0 = Date.now()
         if (ws.bufferedAmount < 300_000) {
           try {
-            const frame = useStream ? await this.stream.grab(LIVE_MAX_W, 0.6) : await this.grabScreen(LIVE_MAX_W, 55)
-            if (frame && live.active) this.send(session, { type: 'screen.frame', ...frame })
+            const frame = useStream ? await this.stream.grab(LIVE_MAX_W, 0.5) : await this.grabScreen(LIVE_MAX_W, 50)
+            if (frame && live.active) {
+              live.acked = false
+              this.send(session, { type: 'screen.frame', ...frame })
+            }
           } catch {
             // a frame lost, the next one comes
           }
         }
+        // One frame at a time: the next only once the phone has shown this one (it decodes them in
+        // JavaScript, and too many at once froze it). An ack lost doesn't stall it for long
+        const sentAt = Date.now()
+        while (live.active && !live.acked && Date.now() - sentAt < 1500) await sleep(15)
         await sleep(Math.max(15, every - (Date.now() - t0)))
       }
     }
