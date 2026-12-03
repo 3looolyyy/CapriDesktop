@@ -46,6 +46,16 @@ jobs:
         working-directory: mobile
         run: npm ci --no-audit --no-fund
 
+      # expo-modules-jsi is written for Xcode 27 (Swift 6.4). Xcode 26's Swift 6.2 rejects one of its
+      # files under Swift 6's strict data-race checks ("sending 'slot' risks causing data races"), and
+      # the Intel runners stop at Xcode 26. Swift 5 mode reports those checks as warnings instead.
+      - name: Let Expo's JSI package build with Xcode 26
+        working-directory: mobile
+        run: |
+          F=node_modules/expo-modules-jsi/apple/Package.swift
+          sed -i '' 's/swiftLanguageModes: \[\.v6\]/swiftLanguageModes: [.v5]/' "$F"
+          grep -n "swiftLanguageModes" "$F"
+
       - name: Generate the iOS project
         working-directory: mobile
         env:
