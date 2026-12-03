@@ -24,7 +24,7 @@ env:
 
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - name: Get Capri Mobile
