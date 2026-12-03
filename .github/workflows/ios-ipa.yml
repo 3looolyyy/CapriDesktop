@@ -58,8 +58,9 @@ jobs:
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "Building $WORKSPACE, scheme $SCHEME"
+          echo "Installed Xcodes:"; ls -d /Applications/Xcode*.app; xcodebuild -version
           set -o pipefail
-          xcodebuild \
+          if ! xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
@@ -69,7 +70,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build | tail -200
+            build > "$GITHUB_WORKSPACE/xcodebuild.log" 2>&1; then
+            echo "::group::Errors"
+            grep -n -B3 -A12 -E "error:|failed with|Command .* failed|^Error|fatal" "$GITHUB_WORKSPACE/xcodebuild.log" | head -400
+            echo "::endgroup::"
+            tail -150 "$GITHUB_WORKSPACE/xcodebuild.log"
+            exit 1
+          fi
+          tail -40 "$GITHUB_WORKSPACE/xcodebuild.log"
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
 
       - name: Package the .ipa
         id: pkg
