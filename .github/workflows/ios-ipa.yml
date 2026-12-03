@@ -1,0 +1,103 @@
+# Builds an UNSIGNED iPhone .ipa of Capri Mobile (github.com/nunezValen/CapriMobile) on a GitHub macOS
+# runner and attaches it to a pre-release in this repository. Apple won't install an unsigned app as is:
+# sideload it with AltStore or Sideloadly, which sign it with your own Apple ID (free accounts: the app
+# stops opening after 7 days and has to be refreshed). On iOS, timers, alarms and Floating Capri aren't
+# available; see the iPhone section of the Capri Mobile README.
+name: Capri Mobile iOS (.ipa)
+
+on:
+  push:
+    branches: [claude/ipa-build-from-apk-eirt8e]
+    paths: [.github/workflows/ios-ipa.yml]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Capri Mobile tag, branch or commit to build
+        required: true
+        default: v1.1.2
+
+permissions:
+  contents: write
+
+env:
+  MOBILE_REF: ${{ inputs.ref || 'v1.1.2' }}
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Get Capri Mobile
+        uses: actions/checkout@v4
+        with:
+          repository: nunezValen/CapriMobile
+          ref: ${{ env.MOBILE_REF }}
+          path: mobile
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate the iOS project
+        working-directory: mobile
+        env:
+          CI: '1'
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build (no code signing)
+        working-directory: mobile/ios
+        run: |
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "Building $WORKSPACE, scheme $SCHEME"
+          set -o pipefail
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tail -200
+
+      - name: Package the .ipa
+        id: pkg
+        run: |
+          APP=$(ls -d mobile/ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          NAME="CapriMobile-${VERSION}-ios-unsigned.ipa"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry "../$NAME" Payload)
+          ls -lh "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.name }}
+
+      - name: Attach to a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.pkg.outputs.name }}
+          TAG: ios-v${{ steps.pkg.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Capri Mobile $TAG (iPhone, unsigned)" \
+              --notes "Unsigned iPhone build of Capri Mobile ${MOBILE_REF}. Install it with AltStore or Sideloadly, which sign it with your Apple ID."
+          fi
+          gh release upload "$TAG" "$NAME" -R "$GITHUB_REPOSITORY" --clobber
