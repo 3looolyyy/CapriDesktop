@@ -5,10 +5,9 @@
 # available; see the iPhone section of the Capri Mobile README.
 name: Capri Mobile iOS (.ipa)
 
+# Started by hand only (Actions tab > Run workflow). GitHub's macOS arm64 runners, the only ones with
+# Xcode 27, are often unavailable; codemagic.yaml builds the same thing on Codemagic.
 on:
-  push:
-    branches: [claude/ipa-build-from-apk-eirt8e]
-    paths: [.github/workflows/ios-ipa.yml]
   workflow_dispatch:
     inputs:
       ref:
@@ -56,6 +55,14 @@ jobs:
       - name: Install dependencies
         working-directory: mobile
         run: npm ci --no-audit --no-fund
+
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+          sparse-checkout: ios-build
+
+      - name: Patch llama.rn for React Native 0.88
+        run: python3 -I fork/ios-build/patch-llama-rn.py mobile/node_modules/llama.rn
 
       - name: Generate the iOS project
         working-directory: mobile

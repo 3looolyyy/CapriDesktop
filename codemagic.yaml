@@ -33,6 +33,10 @@ workflows:
           cd "$CM_BUILD_DIR/mobile"
           npm ci --no-audit --no-fund
 
+      - name: Patch llama.rn for React Native 0.88
+        script: |
+          python3 -I "$CM_BUILD_DIR/ios-build/patch-llama-rn.py" "$CM_BUILD_DIR/mobile/node_modules/llama.rn"
+
       - name: Generate the iOS project
         script: |
           cd "$CM_BUILD_DIR/mobile"
