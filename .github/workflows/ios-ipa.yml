@@ -1,37 +1,28 @@
-# Builds an UNSIGNED iPhone .ipa of Capri Mobile (github.com/nunezValen/CapriMobile) on a GitHub macOS
-# runner and attaches it to a pre-release in this repository. Apple won't install an unsigned app as is:
-# sideload it with AltStore or Sideloadly, which sign it with your own Apple ID (free accounts: the app
-# stops opening after 7 days and has to be refreshed). On iOS, timers, alarms and Floating Capri aren't
-# available; see the iPhone section of the Capri Mobile README.
+# Builds an UNSIGNED iPhone .ipa of Capri Mobile from capri-mobile/ (Capri Mobile with the iPhone
+# changes made in this fork) on a GitHub macOS runner, and attaches it to a pre-release in this
+# repository. Apple won't install an unsigned app as is: sideload it with Sideloadly or AltStore, which
+# sign it with your own Apple ID (free accounts: the app stops opening after 7 days and has to be
+# signed again). codemagic.yaml builds the same thing on Codemagic.
 name: Capri Mobile iOS (.ipa)
 
-# Started by hand only (Actions tab > Run workflow). GitHub's macOS arm64 runners, the only ones with
-# Xcode 27, are often unavailable; codemagic.yaml builds the same thing on Codemagic.
+# Runs when capri-mobile/ changes on the iPhone branch, or by hand. GitHub's macOS arm64 runners (the
+# only ones with Xcode 27, which Expo SDK 58 needs) are often busy: a run that never gets one fails
+# after about 15 minutes without building anything.
 on:
+  push:
+    branches: [claude/ipa-build-from-apk-eirt8e]
+    paths: [capri-mobile/**, .github/workflows/ios-ipa.yml]
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Capri Mobile tag, branch or commit to build
-        required: true
-        default: v1.1.2
 
 permissions:
   contents: write
-
-env:
-  MOBILE_REF: ${{ inputs.ref || 'v1.1.2' }}
 
 jobs:
   ipa:
     runs-on: macos-26
     timeout-minutes: 90
     steps:
-      - name: Get Capri Mobile
-        uses: actions/checkout@v4
-        with:
-          repository: nunezValen/CapriMobile
-          ref: ${{ env.MOBILE_REF }}
-          path: mobile
+      - uses: actions/checkout@v4
 
       # Expo SDK 58's JSI package is written for Xcode 27 (Swift 6.4); Xcode 26 can't compile it.
       - uses: maxim-lobanov/setup-xcode@v1
@@ -53,25 +44,17 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        working-directory: mobile
+        working-directory: capri-mobile
         run: npm ci --no-audit --no-fund
 
-      - uses: actions/checkout@v4
-        with:
-          path: fork
-          sparse-checkout: ios-build
-
-      - name: Patch llama.rn for React Native 0.88
-        run: python3 -I fork/ios-build/patch-llama-rn.py mobile/node_modules/llama.rn
-
       - name: Generate the iOS project
-        working-directory: mobile
+        working-directory: capri-mobile
         env:
           CI: '1'
         run: npx expo prebuild --platform ios --clean
 
       - name: Build (no code signing)
-        working-directory: mobile/ios
+        working-directory: capri-mobile/ios
         run: |
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
@@ -108,8 +91,8 @@ jobs:
       - name: Package the .ipa
         id: pkg
         run: |
-          APP=$(ls -d mobile/ios/build/Build/Products/Release-iphoneos/*.app | head -1)
-          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          APP=$(ls -d capri-mobile/ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          VERSION=$(node -p "require('./capri-mobile/app.json').expo.version")
           NAME="CapriMobile-${VERSION}-ios-unsigned.ipa"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
@@ -132,6 +115,6 @@ jobs:
           if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
               --title "Capri Mobile $TAG (iPhone, unsigned)" \
-              --notes "Unsigned iPhone build of Capri Mobile ${MOBILE_REF}. Install it with AltStore or Sideloadly, which sign it with your Apple ID."
+              --notes "Unsigned iPhone build of Capri Mobile with this fork's iPhone changes (commit ${GITHUB_SHA::7}). Install it with Sideloadly or AltStore, which sign it with your Apple ID."
           fi
           gh release upload "$TAG" "$NAME" -R "$GITHUB_REPOSITORY" --clobber

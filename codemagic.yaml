@@ -1,8 +1,7 @@
-# Codemagic (codemagic.io) build of an UNSIGNED iPhone .ipa of Capri Mobile
-# (github.com/nunezValen/CapriMobile). Sign and install it yourself with Sideloadly or AltStore and
+# Codemagic (codemagic.io) build of an UNSIGNED iPhone .ipa of Capri Mobile, from capri-mobile/
+# (Capri Mobile with this fork's iPhone changes; upstream: github.com/nunezValen/CapriMobile). Sign and install it yourself with Sideloadly or AltStore and
 # your Apple ID (free accounts: the app stops opening after 7 days and has to be re-signed).
 # Start it by hand from the Codemagic dashboard: "Start new build" > workflow "Capri Mobile iOS".
-# On iOS, timers, alarms and Floating Capri aren't available (see the Capri Mobile README).
 workflows:
   capri-mobile-ios:
     name: Capri Mobile iOS (unsigned .ipa)
@@ -12,8 +11,6 @@ workflows:
       xcode: latest
       node: 22
       cocoapods: default
-      vars:
-        MOBILE_REF: v1.1.2   # Capri Mobile tag, branch or commit to build
     scripts:
       - name: Check for Xcode 27 or later
         script: |
@@ -24,27 +21,19 @@ workflows:
             exit 1
           fi
 
-      - name: Get Capri Mobile
-        script: |
-          git clone --depth 1 --branch "$MOBILE_REF" https://github.com/nunezValen/CapriMobile.git "$CM_BUILD_DIR/mobile"
-
       - name: Install dependencies
         script: |
-          cd "$CM_BUILD_DIR/mobile"
+          cd "$CM_BUILD_DIR/capri-mobile"
           npm ci --no-audit --no-fund
-
-      - name: Patch llama.rn for React Native 0.88
-        script: |
-          python3 -I "$CM_BUILD_DIR/ios-build/patch-llama-rn.py" "$CM_BUILD_DIR/mobile/node_modules/llama.rn"
 
       - name: Generate the iOS project
         script: |
-          cd "$CM_BUILD_DIR/mobile"
+          cd "$CM_BUILD_DIR/capri-mobile"
           CI=1 npx expo prebuild --platform ios --clean
 
       - name: Build (no code signing)
         script: |
-          cd "$CM_BUILD_DIR/mobile/ios"
+          cd "$CM_BUILD_DIR/capri-mobile/ios"
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "Building $WORKSPACE, scheme $SCHEME"
@@ -69,8 +58,8 @@ workflows:
       - name: Package the .ipa
         script: |
           cd "$CM_BUILD_DIR"
-          APP=$(ls -d mobile/ios/build/Build/Products/Release-iphoneos/*.app | head -1)
-          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          APP=$(ls -d capri-mobile/ios/build/Build/Products/Release-iphoneos/*.app | head -1)
+          VERSION=$(node -p "require('./capri-mobile/app.json').expo.version")
           rm -rf pkg && mkdir -p pkg/Payload
           cp -R "$APP" pkg/Payload/
           (cd pkg && zip -qry "$CM_BUILD_DIR/out/CapriMobile-${VERSION}-ios-unsigned.ipa" Payload)
