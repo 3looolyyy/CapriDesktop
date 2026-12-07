@@ -47,10 +47,11 @@ export function SettingsScreen({ onClose, onReset }: { onClose: () => void; onRe
     setUpd('checking')
     const { release, error } = await checkForUpdate()
     if (release) {
-      setUpd(t('upd_found', { v: release.version }))
+      const ios = Platform.OS === 'ios'
+      setUpd(t(ios ? 'upd_foundIos' : 'upd_found', { v: release.version }))
       try {
         await installUpdate(release)
-        setUpd(t('upd_installing'))
+        setUpd(t(ios ? 'upd_installingIos' : 'upd_installing'))
       } catch (err) {
         setUpd(t('upd_error', { error: err instanceof Error ? err.message : String(err) }))
       }
@@ -280,7 +281,8 @@ export function SettingsScreen({ onClose, onReset }: { onClose: () => void; onRe
 
             <Section label={`${overlaySupported ? '06' : '05'} // ${t('set_about')}`}>
               <CpBody>{t('set_aboutText', { version: appJson.expo.version })}</CpBody>
-              {overlaySupported && (
+              {/* Android updates itself; the iPhone opens the new .ipa's download */}
+              {(overlaySupported || Platform.OS === 'ios') && (
                 <>
                   <CpButton small label={upd === 'checking' ? t('upd_checking') : t('upd_check')} disabled={upd === 'checking'} onPress={() => void checkUpdates()} style={{ marginTop: 8 }} />
                   {!!upd && upd !== 'checking' && <Text style={styles.note}>{upd}</Text>}

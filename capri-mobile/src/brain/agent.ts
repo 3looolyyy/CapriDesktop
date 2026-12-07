@@ -322,10 +322,11 @@ async function runSpecial(action: Action, lang: Lang, hooks: AgentHooks): Promis
     case 'update': {
       const { release, error } = await checkForUpdate()
       if (release) {
-        await hooks.announce(tr(lang, 'upd_found', { v: release.version }), lang)
+        const ios = Platform.OS === 'ios'
+        await hooks.announce(tr(lang, ios ? 'upd_foundIos' : 'upd_found', { v: release.version }), lang)
         try {
           await installUpdate(release)
-          return { say: tr(lang, 'upd_installing'), mood: 'happy', lang }
+          return { say: tr(lang, ios ? 'upd_installingIos' : 'upd_installing'), mood: 'happy', lang }
         } catch (err) {
           return { say: tr(lang, 'upd_error', { error: err instanceof Error ? err.message : String(err) }), mood: 'curious', lang }
         }

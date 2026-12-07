@@ -33,6 +33,16 @@ export async function openFile(f: SavedFile): Promise<boolean> {
       await startActivityAsync('android.intent.action.VIEW', { data: contentUri, type: f.mime, flags: 1 })
       return true
     }
+    if (Platform.OS === 'ios') {
+      // iOS apps can't hand a file:// link to another app: the share sheet offers Save to Files,
+      // AirDrop and the apps that open this kind of file. The name keeps its extension, which
+      // tells iOS the type.
+      const Sharing = await import('expo-sharing')
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(f.uri, { dialogTitle: f.name })
+        return true
+      }
+    }
     await Linking.openURL(f.uri)
     return true
   } catch {
