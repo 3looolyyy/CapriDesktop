@@ -26,7 +26,7 @@ export function HelpPanel({ onTry }: { onTry: () => void }): React.JSX.Element {
 
   const items = useMemo(() => {
     const q = plain(query.trim())
-    return HELP_ITEMS.filter((item) => Platform.OS === 'android' || !item.android).filter((item) => {
+    return HELP_ITEMS.filter((item) => (Platform.OS === 'android' || !item.android) && (Platform.OS === 'ios' || !item.ios)).filter((item) => {
       if (!q) return true
       const [title, how] = item.text[lang]
       return plain(`${title} ${how} ${item.say?.[lang] || ''}`).includes(q)

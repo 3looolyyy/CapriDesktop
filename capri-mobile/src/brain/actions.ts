@@ -2,6 +2,7 @@ import { Linking, Platform } from 'react-native'
 import { ActivityAction, startActivityAsync } from 'expo-intent-launcher'
 import { setAndroidAlarm, setAndroidTimer } from '../../modules/capri-apps'
 import { openApp, playMusic, type MusicPlatform } from './apps'
+import { scheduleAlarm, scheduleTimer } from './reminders'
 import { tr, type Lang } from '../i18n'
 
 /** Everything she can do with the phone itself, plus `pc`: going to the paired PC to do it there */
@@ -103,12 +104,21 @@ export async function runPhoneAction(action: Action, lang: Lang): Promise<Action
         const secs = Math.max(1, Math.round(action.seconds))
         const human = secs >= 60 ? t('unit_min', { n: Math.round(secs / 6) / 10 }) : t('unit_sec', { n: secs })
         if (Platform.OS === 'android' && setAndroidTimer(secs, action.label)) return { ok: true, line: t('act_timer', { time: human }) }
+        if (Platform.OS === 'ios') {
+          // iOS has no way to add a Clock timer: a notification rings instead
+          const ok = await scheduleTimer(secs, t('ntf_timer'), action.label || t('ntf_timerBody', { time: human }))
+          return ok ? { ok: true, line: t('act_timerNotif', { time: human }) } : { ok: false, line: t('act_notifOff') }
+        }
         return { ok: false, line: t('act_timerIos') }
       }
       case 'alarm': {
         const hh = String(action.hour).padStart(2, '0')
         const mm = String(action.minute).padStart(2, '0')
         if (Platform.OS === 'android' && setAndroidAlarm(action.hour, action.minute, action.label)) return { ok: true, line: t('act_alarm', { time: `${hh}:${mm}` }) }
+        if (Platform.OS === 'ios') {
+          const ok = await scheduleAlarm(action.hour, action.minute, t('ntf_alarm'), action.label || t('ntf_alarmBody', { time: `${hh}:${mm}` }))
+          return ok ? { ok: true, line: t('act_alarmNotif', { time: `${hh}:${mm}` }) } : { ok: false, line: t('act_notifOff') }
+        }
         return { ok: false, line: t('act_timerIos') }
       }
       case 'settings': {

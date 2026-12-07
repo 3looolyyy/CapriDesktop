@@ -109,6 +109,12 @@
           ]
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
       "./plugins/with-launcher-queries",
       "./plugins/with-cleartext-lan",
       "expo-asset",

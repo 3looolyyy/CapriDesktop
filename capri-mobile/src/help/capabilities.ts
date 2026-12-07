@@ -14,6 +14,8 @@ export interface HelpItem {
   pc?: boolean
   /** Android only */
   android?: boolean
+  /** iPhone only */
+  ios?: boolean
   /** The example phrase per language (none: it's a setting, not something you say) */
   say?: Record<Lang, string>
   /** [title, how to use it] per language */
@@ -97,6 +99,24 @@ export const HELP_ITEMS: HelpItem[] = [
       ko: ['타이머와 알람', '{say}나 "7시 30분에 알람"이라고 말해 줘. 시계 앱에 들어가.'],
       ru: ['Таймеры и будильники', 'Скажи {say} или «будильник на 7:30». Они попадут в приложение Часы.'],
       zh: ['定时器和闹钟', '说{say}或“7点30分的闹钟”。会设在时钟应用里。']
+    }
+  },
+  {
+    id: 'timerIos',
+    category: 'phone',
+    ios: true,
+    say: { en: 'timer for 10 minutes', es: 'timer de 10 minutos', pt: 'timer de 10 minutos', fr: 'minuteur de 10 minutes', de: 'Timer für 10 Minuten', it: 'timer di 10 minuti', ja: '10分のタイマー', ko: '10분 타이머', ru: 'таймер на 10 минут', zh: '定时10分钟' },
+    text: {
+      en: ['Timers and alarms', 'Say {say} or "set an alarm for 7:30". The iPhone doesn\'t let me use the Clock app, so they ring as my notifications: allow them, and keep the iPhone off silent.'],
+      es: ['Timers y alarmas', 'Decime {say} o "poneme una alarma a las 7:30". El iPhone no me deja usar la app Reloj, así que suenan como notificaciones mías: permitilas y no dejes el iPhone en silencio.'],
+      pt: ['Timers e alarmes', 'Diga {say} ou "alarme às 7:30". O iPhone não me deixa usar o app Relógio, então eles tocam como notificações minhas: permita e não deixe o iPhone no silencioso.'],
+      fr: ['Minuteurs et alarmes', 'Dis {say} ou « alarme à 7 h 30 ». L’iPhone ne me laisse pas utiliser l’appli Horloge, alors ils sonnent en notifications : autorise-les et ne mets pas l’iPhone en silencieux.'],
+      de: ['Timer und Wecker', 'Sag {say} oder „Wecker um 7:30“. Das iPhone lässt mich nicht an die Uhr-App, also klingeln sie als meine Mitteilungen: erlaub sie und schalt das iPhone nicht stumm.'],
+      it: ['Timer e sveglie', 'Dimmi {say} o "sveglia alle 7:30". L’iPhone non mi fa usare l’app Orologio, quindi suonano come mie notifiche: consentile e non mettere l’iPhone in silenzioso.'],
+      ja: ['タイマーとアラーム', '{say}や「7時30分にアラーム」と言ってね。iPhoneでは時計アプリを使えないから、私の通知で鳴らすよ。通知を許可して、消音にしないでね。'],
+      ko: ['타이머와 알람', '{say}나 "7시 30분에 알람"이라고 말해 줘. 아이폰에서는 시계 앱을 못 써서 내 알림으로 울려. 알림을 허용하고 무음으로 두지 마.'],
+      ru: ['Таймеры и будильники', 'Скажи {say} или «будильник на 7:30». iPhone не пускает меня в Часы, поэтому они звенят моими уведомлениями: разреши их и не ставь беззвучный режим.'],
+      zh: ['定时器和闹钟', '说{say}或“7点30分的闹钟”。iPhone 不让我用时钟应用，所以会用我的通知提醒：请允许通知，并且别开静音。']
     }
   },
   {
