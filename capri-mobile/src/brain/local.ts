@@ -2,6 +2,7 @@
  * Her brain inside the phone: a small model that runs offline (llama.cpp through llama.rn). The user
  * picks one from the list (Gemma 3 1B by default) or pastes a .gguf link, and it's downloaded once.
  */
+import { Platform } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
 import type { LlamaContext } from 'llama.rn'
 import type { ChatTurn } from '../link/protocol'
@@ -98,9 +99,12 @@ async function context(m: LocalModel): Promise<LlamaContext> {
     const file = modelFile(m.url)
     console.log(`[local] loading ${m.name} (${Math.round((file.size ?? 0) / 1e6)} MB) from ${file.uri}`)
     const started = Date.now()
-    const ctx = await initLlama({ model: modelFile(m.url).uri.replace(/^file:\/\//, ''), n_ctx: 4096, n_gpu_layers: 0, use_mlock: false })
+    // iPhone: every layer on the GPU (Metal). llama.rn falls back to the CPU by itself on iPhones whose GPU
+    // it can't use (older than the A14). Android stays on the CPU.
+    const gpuLayers = Platform.OS === 'ios' ? 99 : 0
+    const ctx = await initLlama({ model: modelFile(m.url).uri.replace(/^file:\/\//, ''), n_ctx: 4096, n_gpu_layers: gpuLayers, use_mlock: false })
     loaded = { url: m.url, ctx }
-    console.log(`[local] ${m.name} loaded in ${((Date.now() - started) / 1000).toFixed(1)} s`)
+    console.log(`[local] ${m.name} loaded in ${((Date.now() - started) / 1000).toFixed(1)} s (gpu: ${ctx.gpu ? 'yes' : `no${ctx.reasonNoGPU ? `, ${ctx.reasonNoGPU}` : ''}`})`)
     return ctx
   })()
   try {
