@@ -13,6 +13,12 @@ allows it. Android behaves as before.
 | Updates itself from GitHub | Finds the newest `.ipa` among this fork's releases (`IOS_UPDATE_REPO` in `src/update/updater.ts`) and opens its download, to sideload again |
 | Floating Capri over other apps | Not possible on iOS |
 
+**Models by RAM (both platforms):** the model list reads the phone's RAM (`expo-device`) and marks the
+smartest model that fits as *Best for this phone* (also the default), and the ones too big with the RAM
+they need. A model needs about its file size × 1.25 + 250 MB; iOS lets an app use roughly half the
+phone's RAM, Android a bit more. A 4 GB iPhone 12 gets Gemma 3 1B; 6 GB phones Qwen 2.5 3B; 8 GB and
+up Gemma 3 4B; 2 GB phones Qwen 2.5 0.5B. Qwen 2.5 0.5B and 3B were added for those sizes.
+
 ## Building the .ipa
 
 Unsigned, then signed on your side with Sideloadly or AltStore and your Apple ID:

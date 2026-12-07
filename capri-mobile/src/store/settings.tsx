@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from '../lib/secureStore'
 import { getLocales } from 'expo-localization'
 import { isLang, type Lang } from '../langs'
+import { bestModel } from '../brain/local'
 
 /** Where her thinking happens when the phone talks to her */
 export type BrainMode = 'pc' | 'cloud' | 'local' | 'none'
@@ -42,7 +43,8 @@ const DEFAULTS: Settings = {
   overlay: false,
   brain: 'none',
   cloud: { preset: 'openai', baseUrl: 'https://api.openai.com/v1', model: '' },
-  local: { model: 'gemma-3-1b', custom: [] }
+  // The best model for this phone's RAM until the user picks another
+  local: { model: bestModel().id, custom: [] }
 }
 
 interface SettingsCtx {

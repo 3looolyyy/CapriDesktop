@@ -1,9 +1,11 @@
 /**
  * Her brain inside the phone: a small model that runs offline (llama.cpp through llama.rn). The user
- * picks one from the list (Gemma 3 1B by default) or pastes a .gguf link, and it's downloaded once.
+ * picks one from the list (the best one for the phone's RAM by default) or pastes a .gguf link, and it's
+ * downloaded once.
  */
 import { Platform } from 'react-native'
 import { Directory, File, Paths } from 'expo-file-system'
+import * as Device from 'expo-device'
 import type { LlamaContext } from 'llama.rn'
 import type { ChatTurn } from '../link/protocol'
 
@@ -13,16 +15,56 @@ export interface LocalModel {
   /** Shown as "~800 MB" */
   sizeMb: number
   url: string
-  /** For the list: who it's for */
-  note: 'recommended' | 'tiny' | 'better' | 'alt' | 'custom'
+  /** For the list: what it's like */
+  note: 'light' | 'tiny' | 'mid' | 'better' | 'alt' | 'custom'
+  /** How good its answers are, compared with the others: the best one that fits the phone is recommended */
+  rank: number
 }
 
+/** Smallest first */
 export const LOCAL_MODELS: LocalModel[] = [
-  { id: 'gemma-3-1b', name: 'Gemma 3 1B', sizeMb: 806, url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf', note: 'recommended' },
-  { id: 'gemma-3-270m', name: 'Gemma 3 270M', sizeMb: 292, url: 'https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q8_0.gguf', note: 'tiny' },
-  { id: 'gemma-3-4b', name: 'Gemma 3 4B', sizeMb: 2490, url: 'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf', note: 'better' },
-  { id: 'qwen-2.5-1.5b', name: 'Qwen 2.5 1.5B', sizeMb: 986, url: 'https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf', note: 'alt' }
+  { id: 'gemma-3-270m', name: 'Gemma 3 270M', sizeMb: 292, url: 'https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q8_0.gguf', note: 'tiny', rank: 1 },
+  { id: 'qwen-2.5-0.5b', name: 'Qwen 2.5 0.5B', sizeMb: 398, url: 'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf', note: 'tiny', rank: 2 },
+  { id: 'gemma-3-1b', name: 'Gemma 3 1B', sizeMb: 806, url: 'https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf', note: 'light', rank: 4 },
+  { id: 'qwen-2.5-1.5b', name: 'Qwen 2.5 1.5B', sizeMb: 986, url: 'https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf', note: 'alt', rank: 3 },
+  { id: 'qwen-2.5-3b', name: 'Qwen 2.5 3B', sizeMb: 1930, url: 'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf', note: 'mid', rank: 5 },
+  { id: 'gemma-3-4b', name: 'Gemma 3 4B', sizeMb: 2490, url: 'https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf', note: 'better', rank: 6 }
 ]
+
+/** The phone's RAM in MB, or null when the system doesn't say */
+export function phoneRamMb(): number | null {
+  const bytes = Device.totalMemory
+  return bytes ? Math.round(bytes / 1048576) : null
+}
+
+/**
+ * The share of the phone's RAM a model can count on. iOS closes an app that goes past roughly half
+ * the memory (less on 3-4 GB iPhones); Android lets it use a bit more, with the system and other apps
+ * around it.
+ */
+const ramShare = (): number => (Platform.OS === 'ios' ? 0.5 : 0.55)
+
+/** About how much memory a model takes once loaded: its weights, the 4096-token context and llama.cpp */
+export const neededMb = (m: LocalModel): number => Math.round(m.sizeMb * 1.25 + 250)
+
+/** The phone RAM (GB, rounded up) a model needs to run comfortably */
+export const neededRamGb = (m: LocalModel): number => Math.ceil(neededMb(m) / ramShare() / 1024)
+
+/** Whether a model fits this phone; null when that can't be known (no RAM figure, a custom model) */
+export function fitsPhone(m: LocalModel): boolean | null {
+  const ram = phoneRamMb()
+  if (!ram || !m.sizeMb) return null
+  return neededMb(m) <= ram * ramShare()
+}
+
+/** The best model for this phone: the smartest one that fits, or the smallest when none does */
+export function bestModel(): LocalModel {
+  const ram = phoneRamMb()
+  if (!ram) return LOCAL_MODELS.find((m) => m.id === 'gemma-3-1b') as LocalModel
+  const fitting = LOCAL_MODELS.filter((m) => fitsPhone(m))
+  if (!fitting.length) return LOCAL_MODELS[0]
+  return fitting.reduce((a, b) => (b.rank > a.rank ? b : a))
+}
 
 const dir = (): Directory => new Directory(Paths.document, 'models')
 
@@ -43,7 +85,7 @@ export function isDownloaded(url: string): boolean {
 
 /** A custom .gguf link: shown in the list once added */
 export function customModel(url: string): LocalModel {
-  return { id: `custom:${url}`, name: fileName(url).replace(/\.gguf$/i, ''), sizeMb: 0, url, note: 'custom' }
+  return { id: `custom:${url}`, name: fileName(url).replace(/\.gguf$/i, ''), sizeMb: 0, url, note: 'custom', rank: 0 }
 }
 
 export function findModel(id: string): LocalModel | null {
