@@ -5,13 +5,10 @@
 # signed again). codemagic.yaml builds the same thing on Codemagic.
 name: Capri Mobile iOS (.ipa)
 
-# Runs when capri-mobile/ changes on the iPhone branch, or by hand. GitHub's macOS arm64 runners (the
-# only ones with Xcode 27, which Expo SDK 58 needs) are often busy: a run that never gets one fails
-# after about 15 minutes without building anything.
+# Started by hand only (Actions tab > Run workflow). As of December 2026 GitHub's macOS runners stop
+# at Xcode 26.6, and Expo SDK 58 needs Xcode 27, so the run stops at the Xcode check; codemagic.yaml
+# (Codemagic has Xcode 27) is the route that builds. Put the push trigger back once GitHub ships it.
 on:
-  push:
-    branches: [claude/ipa-build-from-apk-eirt8e]
-    paths: [capri-mobile/**, .github/workflows/ios-ipa.yml]
   workflow_dispatch:
 
 permissions:
