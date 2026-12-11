@@ -4,9 +4,12 @@
  * llama.rn's `install` method reaches the JavaScript runtime through RCTCxxBridge, the legacy bridge
  * class React Native 0.88 removed, so RNLlama.mm no longer compiles for iOS. React Native's
  * replacement is the RCTTurboModuleWithJSIBindings protocol: it calls
- * installJSIBindingsWithRuntime:callInvoker: on the JS thread when the module is created. llama.rn's
- * JavaScript only calls `install` when global.llamaInitContext is missing, so with the bindings
- * installed by that hook `install` isn't needed. Android isn't touched.
+ * installJSIBindingsWithRuntime:callInvoker: on the JS thread when the module is created. React
+ * Native only does that for real TurboModules (classes that conform to RCTTurboModule); without it
+ * the module is loaded through the legacy interop layer, the hook never runs, and the app says "JSI
+ * bindings not installed". llama.rn's JavaScript only calls `install` when global.llamaInitContext
+ * is missing, so with the bindings installed by that hook `install` isn't needed; it keeps the
+ * install:reject: selector the codegen spec calls. Android isn't touched.
  *
  * Safe to run more than once. Fails loudly if llama.rn's files changed, so a newer llama.rn that
  * no longer needs it (or needs a new one) gets noticed: then update or delete this script.
@@ -35,9 +38,27 @@ function replaceOnce(file, from, to) {
 }
 
 replaceOnce(header, '#import <ReactCommon/RCTTurboModule.h>\n', '#import <ReactCommon/RCTTurboModule.h>\n#import <ReactCommon/RCTTurboModuleWithJSIBindings.h>\n')
-replaceOnce(header, '@interface RNLlama : NSObject <RCTBridgeModule>\n', '@interface RNLlama : NSObject <RCTBridgeModule, RCTTurboModuleWithJSIBindings>\n')
+{
+  // Also upgrades the first version of this patch, which left out RCTTurboModule.
+  const want = '@interface RNLlama : NSObject <RCTBridgeModule, RCTTurboModule, RCTTurboModuleWithJSIBindings>\n'
+  const h = fs.readFileSync(header, 'utf8')
+  if (!h.includes(want)) {
+    const re = /@interface RNLlama : NSObject <RCTBridgeModule(, RCTTurboModuleWithJSIBindings)?>\n/
+    if (!re.test(h)) {
+      console.error('[patch-llama-rn] RNLlama.h changed: update scripts/patch-llama-rn.js')
+      process.exit(1)
+    }
+    fs.writeFileSync(header, h.replace(re, want))
+  }
+}
 
-const text = fs.readFileSync(impl, 'utf8')
+let text = fs.readFileSync(impl, 'utf8')
+// Upgrade the first version of this patch: as a TurboModule, `install` must use the codegen selector.
+const oldInstall = 'RCT_EXPORT_METHOD(install:(RCTPromiseResolveBlock)resolve\n                 withRejecter:(RCTPromiseRejectBlock)reject)\n{\n    resolve(@false);'
+if (text.includes('installJSIBindingsWithRuntime') && text.includes(oldInstall)) {
+  text = text.replace(oldInstall, 'RCT_EXPORT_METHOD(install:(RCTPromiseResolveBlock)resolve\n                  reject:(RCTPromiseRejectBlock)reject)\n{\n    resolve(@false);')
+  fs.writeFileSync(impl, text)
+}
 if (!text.includes('installJSIBindingsWithRuntime')) {
   const start = text.indexOf('RCT_EXPORT_METHOD(install:')
   const end = text.indexOf('- (void)invalidate {')
@@ -54,7 +75,7 @@ if (!text.includes('installJSIBindingsWithRuntime')) {
 }
 
 RCT_EXPORT_METHOD(install:(RCTPromiseResolveBlock)resolve
-                 withRejecter:(RCTPromiseRejectBlock)reject)
+                  reject:(RCTPromiseRejectBlock)reject)
 {
     resolve(@false);
 }
