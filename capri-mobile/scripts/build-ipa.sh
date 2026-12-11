@@ -37,8 +37,44 @@ echo "node $(node -v), CocoaPods $(pod --version)"
 step "Installing dependencies (also patches llama.rn for iOS)"
 npm ci --no-audit --no-fund
 
+step "Downloading React Native's prebuilt iOS parts (big, shows progress, resumes if cut off)"
+# pod install fetches these with a silent curl that can't resume, so a slow or dropped
+# connection looks like a hang. Fetch them here into the cache pod install reads from.
+RN_VERSION=$(node -p "require('$MOBILE_DIR/node_modules/react-native/package.json').version")
+RN_CACHE="$HOME/Library/Caches/ReactNative"
+mkdir -p "$RN_CACHE"
+for part in core dependencies; do
+  for conf in debug release; do
+    name="reactnative-$part-$RN_VERSION-$conf.tar.gz"
+    url="https://repo.reactnative.dev/maven2/com/facebook/react/react-native-artifacts/$RN_VERSION/react-native-artifacts-$RN_VERSION-reactnative-$part-$conf.tar.gz"
+    want=$(curl -fsSL --retry 5 "$url.sha1" | tr -d '[:space:]' || true)
+    if [ -f "$RN_CACHE/$name" ] && [ -n "$want" ] && [ "$(shasum -a 1 "$RN_CACHE/$name" | cut -d' ' -f1)" = "$want" ]; then
+      echo "$name: already downloaded"
+      continue
+    fi
+    echo "$name:"
+    ok=0
+    for try in 1 2 3 4 5 6; do
+      if curl -fL -C - --retry 10 --retry-delay 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60 \
+           --progress-bar -o "$RN_CACHE/$name.part" "$url"; then ok=1; break; fi
+      echo "  connection dropped, resuming (try $try of 6)..."
+      sleep 3
+    done
+    [ "$ok" = 1 ] || fail "Couldn't download $name. Check the internet connection and run this again: it picks up where it stopped."
+    got=$(shasum -a 1 "$RN_CACHE/$name.part" | cut -d' ' -f1)
+    if [ -n "$want" ] && [ "$got" != "$want" ]; then
+      rm -f "$RN_CACHE/$name.part"
+      fail "$name came down damaged. Run this again to re-download it."
+    fi
+    mv "$RN_CACHE/$name.part" "$RN_CACHE/$name"
+  done
+done
+
 step "Generating the iOS project"
-CI=1 npx expo prebuild --platform ios --clean
+CI=1 npx expo prebuild --platform ios --clean --no-install
+
+step "Installing iOS libraries (CocoaPods)"
+(cd "$MOBILE_DIR/ios" && pod install)
 
 step "Building (no code signing). Takes 10-25 minutes the first time"
 cd "$MOBILE_DIR/ios"
